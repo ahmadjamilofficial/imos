@@ -9,6 +9,7 @@ import yaml
 
 class WorkflowEngine:
     MAX_STEPS = 100
+    MAX_NESTING_DEPTH = 8
     MAX_FILE_BYTES = 256 * 1024
 
     def __init__(self, workflows_dir: Path, executor: Callable[[str, Dict[str, Any]], Any]):
@@ -112,7 +113,20 @@ class WorkflowEngine:
         triggers = data.get("triggers", {})
         if triggers is not None and not isinstance(triggers, dict):
             raise ValueError("workflow triggers must be a mapping")
+        self._validate_steps(steps)
+        return data
+
+    def _validate_steps(self, steps: List[Any], counter: Optional[List[int]] = None, depth: int = 0):
+        if counter is None:
+            counter = [0]
+        if depth > self.MAX_NESTING_DEPTH:
+            raise ValueError(f"workflow nesting exceeds the {self.MAX_NESTING_DEPTH}-level limit")
+        if not isinstance(steps, list):
+            raise ValueError("workflow branch steps must be a list")
         for index, step in enumerate(steps, start=1):
+            counter[0] += 1
+            if counter[0] > self.MAX_STEPS:
+                raise ValueError(f"workflow exceeds the {self.MAX_STEPS}-step limit")
             if not isinstance(step, dict):
                 raise ValueError(f"workflow step {index} must be a mapping")
             step_type = str(step.get("type", "tool"))
@@ -129,9 +143,26 @@ class WorkflowEngine:
             elif step_type == "prompt":
                 if not isinstance(step.get("content"), str):
                     raise ValueError(f"workflow step {index} prompt content must be text")
+            elif step_type == "condition":
+                condition = step.get("condition")
+                if not isinstance(condition, dict) or not isinstance(condition.get("path"), str) or not condition.get("path", "").strip():
+                    raise ValueError(f"workflow condition step {index} requires a condition path")
+                operators = [name for name in ("equals", "not_equals", "in", "contains", "exists") if name in condition]
+                if len(operators) != 1:
+                    raise ValueError(f"workflow condition step {index} requires exactly one supported operator")
+                operator = operators[0]
+                if operator == "in" and not isinstance(condition[operator], list):
+                    raise ValueError(f"workflow condition step {index} 'in' operand must be a list")
+                if operator == "exists" and not isinstance(condition[operator], bool):
+                    raise ValueError(f"workflow condition step {index} 'exists' operand must be boolean")
+                then_steps = step.get("then", [])
+                else_steps = step.get("else", [])
+                if not isinstance(then_steps, list) or not isinstance(else_steps, list):
+                    raise ValueError(f"workflow condition step {index} branches must be lists")
+                self._validate_steps(then_steps, counter, depth + 1)
+                self._validate_steps(else_steps, counter, depth + 1)
             else:
                 raise ValueError(f"unsupported workflow step type: {step_type}")
-        return data
 
     def _render(self, value: Any, context: Dict[str, Any]) -> Any:
         if isinstance(value, str):
@@ -145,16 +176,41 @@ class WorkflowEngine:
             return {key: self._render(item, context) for key, item in value.items()}
         return value
 
-    def _run_workflow(self, workflow: Dict[str, Any], payload: Dict[str, Any], session_id: str = "") -> Dict[str, Any]:
+    def _condition_value(self, path: str, context: Dict[str, Any]) -> tuple[bool, Any]:
+        current: Any = context
+        for part in path.split("."):
+            if isinstance(current, dict) and part in current:
+                current = current[part]
+            elif isinstance(current, list) and part.isdigit() and int(part) < len(current):
+                current = current[int(part)]
+            else:
+                return False, None
+        return True, current
+
+    def _evaluate_condition(self, condition: Dict[str, Any], context: Dict[str, Any]) -> bool:
+        exists, actual = self._condition_value(str(condition.get("path", "")), context)
+        operator = next(name for name in ("equals", "not_equals", "in", "contains", "exists") if name in condition)
+        expected = condition[operator]
+        if operator == "exists":
+            return exists is expected
+        if not exists:
+            return False
+        if operator == "equals":
+            return actual == expected
+        if operator == "not_equals":
+            return actual != expected
+        if operator == "in":
+            return actual in expected
+        if operator == "contains":
+            if isinstance(actual, (str, list, tuple, set, dict)):
+                return expected in actual
+            return False
+        return False
+
+    def _run_steps(self, steps: List[Dict[str, Any]], context: Dict[str, Any], session_id: str) -> List[Dict[str, Any]]:
         results: List[Dict[str, Any]] = []
-        context: Dict[str, Any] = {
-            "payload": payload,
-            "session_id": session_id,
-            "workflow_name": workflow.get("name", ""),
-            "payload_json": json.dumps(payload, ensure_ascii=True),
-        }
-        for index, step in enumerate(workflow.get("steps", []) or [], start=1):
-            step_name = str(step.get("name", f"step_{index}"))
+        for index, step in enumerate(steps, start=1):
+            step_name = str(step.get("name", f"step_{len(results) + 1}"))
             rendered = self._render(step, context)
             step_type = str(rendered.get("type", "tool"))
             if step_type == "tool":
@@ -177,10 +233,24 @@ class WorkflowEngine:
                     "session_id": rendered.get("session_id") or session_id,
                     "content": rendered.get("content", ""),
                 }
+            elif step_type == "condition":
+                matched = self._evaluate_condition(rendered["condition"], context)
+                selected = rendered.get("then", []) if matched else rendered.get("else", [])
+                nested = self._run_steps(selected, context, session_id)
+                result = {"matched": matched, "steps": nested}
             else:
-                # _load_yaml validates this, but retain a defensive runtime guard.
                 raise ValueError(f"unsupported workflow step type: {step_type}")
             context[step_name] = result
             context[f"step_{index}"] = result
             results.append({"name": step_name, "type": step_type, "result": result})
+        return results
+
+    def _run_workflow(self, workflow: Dict[str, Any], payload: Dict[str, Any], session_id: str = "") -> Dict[str, Any]:
+        context: Dict[str, Any] = {
+            "payload": payload,
+            "session_id": session_id,
+            "workflow_name": workflow.get("name", ""),
+            "payload_json": json.dumps(payload, ensure_ascii=True),
+        }
+        results = self._run_steps(workflow.get("steps", []) or [], context, session_id)
         return {"ok": True, "workflow": workflow.get("name", ""), "steps": results}
