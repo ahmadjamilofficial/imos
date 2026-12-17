@@ -78,6 +78,14 @@ The MCP tool surface is intentionally narrower than the local agent loop. It doe
 The default `imos` command, the `connect` and `connectai` console aliases, and `python connect.py` now launch the same `IMOSSessionRuntime` and `IMOSOrchestrator` path. The previous monolithic assistant remains in the source tree for reference but is not used by the standard launchers.
 
 
+## MCP client connections
+
+In addition to exposing IMOS as an MCP server, IMOS can act as an MCP client. The client supports stdio and Streamable HTTP transports, discovers server tools/resources/prompts, passes discovered tool schemas to the model, validates arguments using JSON Schema, invokes tools, and returns actual MCP results to the agent. Manage connections with `imos mcp add/list/test/tools/remove`. See [MCP integration](mcp-integration.md) for setup and security details. Connections currently live for an agent turn; pooled sessions and reconnect/backoff remain future work.
+
+## Durable task journal
+
+Each session turn now receives a task ID stored in a local SQLite journal under the IMOS state directory. The journal stores a prompt hash rather than copying the raw prompt, compact progress summaries, status, timestamps, and a small result summary. Stale running tasks are marked interrupted when the runtime starts. Use `imos tasks list`, `imos tasks show TASK_ID`, and `imos tasks resume TASK_ID` to inspect or resume an incomplete task. Resumption creates a linked task record and instructs the agent to inspect live state before repeating any earlier operation; it does not replay recorded side effects automatically.
+
 ## Specialist delegation
 
 When a second model adapter is configured, the primary agent may delegate a focused analysis or review to that model. Delegates are analysis-only: they receive a bounded task and cannot call local tools, modify files, or claim to have executed actions. Their findings return to the primary agent, and the session runtime records a child session only for actual delegated model work—not for ordinary shell, file, or browser tool calls.
