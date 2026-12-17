@@ -8,7 +8,10 @@ from typing import Any, Callable, Dict, List, Optional
 
 import requests
 
-from ai_assistant import AIModel, AdvancedTools, RequestRouter, UserDataStore
+try:
+    from ai_assistant import AIModel, AdvancedTools, RequestRouter, UserDataStore
+except ImportError:
+    from gateway_runtime.legacy_compat import AIModel, AdvancedTools, RequestRouter, UserDataStore
 from autonomous_agent import AutonomousAgent, AutonomousToolsWrapper, MemorySystem
 from gateway_runtime.auth import ClerkAuthManager
 from gateway_runtime.catalog import ToolCatalog
