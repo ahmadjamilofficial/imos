@@ -40,6 +40,7 @@ class AgentLoop:
         "restart",
         "hibernate",
         "sleep",
+        "power_management",
     }
     SENSITIVE_READ_TOOLS = {"clipboard_read", "get_env", "registry_read"}
     DESTRUCTIVE_SHELL = re.compile(
@@ -181,10 +182,18 @@ class AgentLoop:
             target = str(arguments.get("selector", "")).lower()
             if any(token in target for token in ("password", "card", "payment", "secret", "token")):
                 return "the browser field may contain credentials or payment information"
-        if name == "run_shell":
+        if name in {"run_shell", "stream_shell", "start_process"}:
             command = str(arguments.get("command", ""))
             if self.DESTRUCTIVE_SHELL.search(command):
-                return "the shell command may make destructive system changes"
+                return "the command may make destructive system changes"
+        if name == "scheduled_tasks" and str(arguments.get("action", "list")).lower() != "list":
+            return "changing scheduled tasks can execute commands later"
+        if name == "services" and str(arguments.get("action", "list")).lower() != "list":
+            return "changing system services can affect the operating system"
+        if name == "download_file":
+            suffix = Path(str(arguments.get("path", ""))).suffix.lower()
+            if suffix in {".exe", ".msi", ".bat", ".cmd", ".ps1", ".scr", ".dll", ".com", ".jar"}:
+                return "the download is an executable or script that could change the system"
         if name == "write_file":
             path = Path(str(arguments.get("path", ""))).expanduser()
             if path.exists():
