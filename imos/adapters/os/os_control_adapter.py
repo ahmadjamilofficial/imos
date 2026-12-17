@@ -61,7 +61,7 @@ class OsControlAdapter(BaseOSAdapter):
         return True
 
     def _check_policy(self, action: str, confirm: bool = False) -> None:
-        destructive = {"kill_process", "delete_path", "registry_delete", "set_env", "delete_env", "shutdown", "restart", "hibernate", "sleep"}
+        destructive = {"kill_process", "delete_path", "registry_write", "registry_delete", "set_env", "delete_env", "shutdown", "restart", "hibernate", "sleep"}
         if action in destructive and not (confirm or self.config.get("allow_destructive")):
             raise PermissionError(f"{action} requires confirm=True or allow_destructive")
 
