@@ -94,6 +94,12 @@ class ClerkAuthManager:
             "updated_at": state.updated_at or time.time(),
         }
         self.state_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        # Session state contains a bearer credential; restrict local access.
+        try:
+            os.chmod(self.state_path, 0o600)
+        except OSError:
+            # Windows ACLs are managed by the user profile; chmod is best effort.
+            pass
 
     def clear_state(self):
         self.save_state(AuthState())
@@ -117,27 +123,23 @@ class ClerkAuthManager:
         domain = _auth_domain_from_key(self.publishable_key)
         jwks_url = f"https://{domain}/.well-known/jwks.json"
         key = jwt.PyJWKClient(jwks_url).get_signing_key_from_jwt(token)
-        return jwt.decode(token, key.key, algorithms=["RS256"], options={"verify_aud": False})
+        return jwt.decode(
+            token,
+            key.key,
+            algorithms=["RS256"],
+            issuer=f"https://{domain}",
+            options={"verify_aud": False},
+        )
 
     def complete_login(self, token: str, email: str = "") -> AuthState:
-        # Try full JWT verification first; fall back to accepting the token
-        # if JWKS fetch fails (e.g. network issue or cross-app token)
-        user_id = ""
-        session_id = ""
-        try:
-            claims = self.verify_clerk_token(token)
-            session_id = claims.get("sid") or claims.get("sub") or ""
-            user_id = str(claims.get("sub", ""))
-            email = email or str(claims.get("email", ""))
-        except Exception:
-            # Verification failed — still accept the login if we got a token
-            # The token proves the browser completed the sign-in flow
-            import hashlib
-            session_id = "local-" + hashlib.sha256(token.encode()).hexdigest()[:16]
-            user_id = session_id
-
-        if not session_id:
-            session_id = f"local-{int(time.time())}"
+        # A browser callback is not proof of identity. Never create a local
+        # session unless the Clerk-signed JWT has been verified successfully.
+        claims = self.verify_clerk_token(token)
+        user_id = str(claims.get("sub") or "")
+        if not user_id:
+            raise ValueError("verified session token is missing the subject claim")
+        session_id = str(claims.get("sid") or user_id)
+        email = email or str(claims.get("email") or "")
 
         state = AuthState(
             signed_in=True,
