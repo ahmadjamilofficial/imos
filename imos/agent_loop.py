@@ -119,6 +119,15 @@ class AgentLoop:
                     if parameter.default is inspect.Signature.empty:
                         required.append(parameter.name)
                 description = inspect.getdoc(method) or f"Use the computer capability {capability}."
+                if capability == "keyboard_mouse":
+                    description += " For type use text; for press use key; for click or move use x and y; for scroll use amount."
+                    properties.update({
+                        "text": {"type": "string"},
+                        "key": {"type": "string"},
+                        "x": {"type": "integer"},
+                        "y": {"type": "integer"},
+                        "amount": {"type": "integer"},
+                    })
                 name = f"imos_{capability}" if adapter is self.os_adapter else f"imos_browser_{capability}"
                 input_schema = {"type": "object", "properties": properties, "required": required}
                 if anthropic:
