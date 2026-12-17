@@ -136,7 +136,7 @@ class IMOSSessionRuntime:
                 child_id = created.id
             else:
                 child_id = child["id"]
-            self.sessions.append_message(child_id, "user", prompt)
+            self.sessions.append_message(child_id, "user", str(item.metadata.get("delegated_task") or prompt))
             self.sessions.append_message(child_id, "assistant", str(item.output if item.success else item.error or ""))
             self.sessions.set_status(child_id, "idle" if item.success else "error")
             delegate_ids.append(child_id)
