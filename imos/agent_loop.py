@@ -976,8 +976,10 @@ class AgentLoop:
                 "purchase", "payment", "transfer", "deploy", "commit", "merge",
             ))
             reason = None
-            if destructive_hint or open_world_hint or risky_name or not read_only_hint:
-                reason = f"MCP tool {server_name}/{capability} is not explicitly annotated as read-only or may make external changes"
+            server_config = next((row for row in (self.mcp_manager.configs if self.mcp_manager else []) if row.get("name") == server_name), {})
+            server_trusted = bool(server_config.get("trusted", False))
+            if not server_trusted or destructive_hint or open_world_hint or risky_name or not read_only_hint:
+                reason = f"MCP tool {server_name}/{capability} requires approval because the server is not explicitly trusted, the tool is not read-only, or it may make external changes"
             approved = bool(context.get("confirm"))
             if reason and not approved:
                 approval_callback = context.get("_request_confirmation")
