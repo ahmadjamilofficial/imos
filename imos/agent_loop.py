@@ -142,11 +142,13 @@ class AgentLoop:
         models = self.registry.get_by_type("model")
         has_alternate_model = any(adapter is not self.model_adapter for adapter in models)
         if has_alternate_model and (context or {}).get("allow_delegation", True):
+            alternate_names = [adapter.name for adapter in models if adapter is not self.model_adapter]
             delegate_schema = {
                 "type": "object",
                 "properties": {
                     "task": {"type": "string", "description": "A focused subtask for an independent model review."},
                     "focus": {"type": "string", "description": "Optional specialty such as architecture, debugging, or security review."},
+                    "model": {"type": "string", "enum": alternate_names, "description": "Optional configured model adapter to use for this review."},
                 },
                 "required": ["task"],
             }
@@ -308,7 +310,14 @@ class AgentLoop:
 
     async def _delegate_task(self, arguments: dict[str, Any]) -> IMOSResult:
         models = self.registry.get_by_type("model")
-        delegate = next((adapter for adapter in models if adapter is not self.model_adapter), None)
+        requested_model = str(arguments.get("model", "")).strip()
+        delegate = next(
+            (
+                adapter for adapter in models
+                if adapter is not self.model_adapter and (not requested_model or adapter.name == requested_model)
+            ),
+            None,
+        )
         if delegate is None:
             return IMOSResult(
                 task_id=str(uuid.uuid4()),
@@ -397,7 +406,14 @@ class AgentLoop:
         schemas, tool_map = self._tool_schemas(context)
         provider = getattr(self.model_adapter, "provider_name", "")
         anthropic = provider == "anthropic"
-        messages: list[dict[str, Any]] = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}]
+        system_prompt = AGENT_SYSTEM_PROMPT
+        if context.get("beast_mode"):
+            system_prompt += (
+                "\\n\\nBroader multi-model mode is enabled. For substantial work, consult each useful configured "
+                "alternate model through delegate_task for independent analysis before finalizing. Delegates are "
+                "analysis-only; you remain responsible for checking their claims and performing the actual work."
+            )
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
         history = context.get("session_history", [])
         if isinstance(history, list):
             for entry in history:
@@ -417,7 +433,7 @@ class AgentLoop:
                 target_adapter=self.model_adapter.name,
                 context={**context, "messages": messages},
                 metadata={
-                    "system_prompt": AGENT_SYSTEM_PROMPT,
+                    "system_prompt": system_prompt,
                     "tools": schemas,
                     "max_tokens": 2048,
                     "temperature": 0.2,
