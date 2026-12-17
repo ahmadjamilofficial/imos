@@ -78,7 +78,7 @@ class StartupManager:
             command_line = shlex.join([command, *arguments])
             log_path = self.home / ".imos" / "logs" / f"startup-{_slug(name)}.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
-            script = f"#!/bin/sh\ncd {shlex.quote(working_dir)}\nnohup {command_line} >> {shlex.quote(str(log_path))} 2>&1 &\n"
+            script = f"#!/bin/sh\nset -e\ncd {shlex.quote(working_dir)}\nnohup {command_line} >> {shlex.quote(str(log_path))} 2>&1 &\n"
             if url:
                 script += (
                     f"i=0\nwhile [ \"$i\" -lt {wait_seconds} ]; do\n"
@@ -99,10 +99,11 @@ class StartupManager:
                 }
                 paths["launcher"].write_bytes(plistlib.dumps(payload))
             else:
+                desktop_script = '"' + str(paths["script"]).replace("\\", "\\\\").replace('"', '\\"') + '"'
                 desktop = (
                     "[Desktop Entry]\nType=Application\n"
                     f"Name=IMOS startup: {_slug(name)}\n"
-                    f"Exec=/bin/sh {shlex.quote(str(paths['script']))}\n"
+                    f"Exec=/bin/sh {desktop_script}\n"
                     "Terminal=false\nX-GNOME-Autostart-enabled=true\n"
                 )
                 paths["launcher"].write_text(desktop, encoding="utf-8")
