@@ -176,7 +176,7 @@ def test_canvas_node_and_message_tools():
     node = runtime.nodes.register_node(pair.output["pair_code"], pair.output["pair_secret"], "Pixel", "android")
     listed = runtime.execute_tool(session_id, "nodes_list", {})
     assert listed.ok is True and listed.output
-    runtime.nodes.update_location(node["node_id"], {"lat": 1.0, "lng": 2.0})
+    runtime.nodes.update_location(node["node_id"], {"lat": 1.0, "lng": 2.0}, node["node_token"])
     location = runtime.execute_tool(session_id, "node_location", {"node_id": node["node_id"]})
     assert location.ok is True and location.output["lat"] == 1.0
     delivered = runtime.execute_tool(session_id, "message_send", {"target": f"session:{session_id}", "content": "hello session"})
