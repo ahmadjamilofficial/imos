@@ -101,4 +101,4 @@ Do not commit API keys, browser state, session data, or local runtime files. Sto
 ## Integrations
 
 - [MCP client integration](docs/mcp-integration.md) — stdio and Streamable HTTP servers, dynamic tool discovery, schema validation and permissions.
-- [Agentic runtime](docs/agentic-runtime.md) — model-driven execution, task persistence, cancellation and recovery.\n- [Browser integration](docs/browser-integration.md) — opt-in local Chromium CDP attachment and tab control.
+- [Agentic runtime](docs/agentic-runtime.md) — model-driven execution, task persistence, cancellation and recovery.\n- [Browser integration](docs/browser-integration.md) — opt-in local Chromium CDP attachment and tab control.\n- [External agent integrations](docs/agentic-runtime.md#specialist-delegation) — configure and delegate to supported agent CLIs.
