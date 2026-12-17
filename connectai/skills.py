@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
@@ -47,6 +48,7 @@ class SkillRegistry:
         bundled_root: Path | None = None,
         extra_dirs: Iterable[Path] | None = None,
         trusted_dirs: Iterable[Path] | None = None,
+        managed_root: Path | None = None,
     ):
         self.workspace_root = Path(workspace_root).resolve()
         # Never infer trust from the process working directory. Bundled code
@@ -55,7 +57,8 @@ class SkillRegistry:
             Path(__file__).resolve().parents[1] / "skills"
         )
         self.extra_dirs = [Path(item).resolve() for item in (extra_dirs or [])]
-        self.managed_root = Path.home() / ".connectai" / "skills"
+        configured_managed_root = managed_root or os.environ.get("IMOS_SKILLS_DIR")
+        self.managed_root = Path(configured_managed_root).expanduser().resolve() if configured_managed_root else (Path.home() / ".connectai" / "skills")
         self.trusted_file = self.managed_root / ".trusted.json"
         self.trusted_dirs = [Path(item).resolve() for item in (trusted_dirs or [])]
         self.load_errors: List[Dict[str, str]] = []
