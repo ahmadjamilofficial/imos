@@ -17,7 +17,7 @@ imos browser attach --cdp-url http://127.0.0.1:9222
 imos browser tabs
 ```
 
-The current adapter accepts only loopback CDP URLs. Remote hostnames and IP addresses are rejected. Existing browser sessions are attached through Playwright's Chromium CDP connection; IMOS reuses the first available context and its open pages. It does not export the attached browser's cookies to IMOS storage, and disconnecting IMOS does not close the user's browser or context.
+The current adapter accepts only loopback CDP URLs. Remote hostnames and IP addresses are rejected. Existing browser sessions are attached through Playwright's Chromium CDP connection; IMOS reuses the first available context and its open pages. Tab metadata reports which page IMOS currently selected; it does not guarantee detection of the browser window's operating-system-level foreground tab. It does not export the attached browser's cookies to IMOS storage, and disconnecting IMOS does not close the user's browser or context.
 
 ## Available browser actions
 
