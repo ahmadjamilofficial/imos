@@ -297,3 +297,53 @@ def test_agent_loop_executes_destructive_tool_only_after_cli_approval() -> None:
     assert adapter.deleted is True
     assert approvals and approvals[0][0] == "delete_path"
     assert result.subtask_results[0].success is True
+
+
+class FakeMCPManager:
+    def __init__(self) -> None:
+        self.tools = {
+            "mcp__workspace__list_items": {
+                "server": "workspace",
+                "name": "list_items",
+                "description": "List workspace items.",
+                "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+                "annotations": None,
+            }
+        }
+        self.called = []
+
+    def tool_definitions(self, anthropic: bool = False):
+        definition = self.tools["mcp__workspace__list_items"]
+        if anthropic:
+            schemas = [{"name": "mcp__workspace__list_items", "description": definition["description"], "input_schema": definition["input_schema"]}]
+        else:
+            schemas = [{"type": "function", "function": {"name": "mcp__workspace__list_items", "description": definition["description"], "parameters": definition["input_schema"]}}]
+        return schemas, {"mcp__workspace__list_items": ("workspace", "list_items")}
+
+    async def call_tool(self, server: str, name: str, arguments: dict):
+        self.called.append((server, name, arguments))
+        return {"isError": False, "content": [{"type": "text", "text": "two files"}]}
+
+
+def test_agent_loop_exposes_discovered_mcp_tools_to_model() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    loop.mcp_manager = FakeMCPManager()
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "mcp__workspace__list_items" for item in schemas)
+    assert mapping["mcp__workspace__list_items"] == ("__mcp__:workspace", "list_items")
+
+
+def test_agent_loop_executes_discovered_mcp_tool() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    manager = FakeMCPManager()
+    loop.mcp_manager = manager
+    result = asyncio.run(loop._execute_tool(
+        "__mcp__:workspace",
+        "list_items",
+        {},
+        {},
+        {"mcp__workspace__list_items": ("__mcp__:workspace", "list_items")},
+    ))
+    assert result.success is True
+    assert manager.called == [("workspace", "list_items", {})]
+    assert result.metadata["mcp_server"] == "workspace"
