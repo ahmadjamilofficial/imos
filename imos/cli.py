@@ -889,6 +889,82 @@ def context_handoff(target: str, session_name: str, context_path: str | None) ->
     click.echo(json.dumps({"target": target, "capsule": str(capsule_path), "handoff_path": str(handoff_path)}, indent=2))
 
 
+@cli.group("agents", invoke_without_command=True)
+@click.pass_context
+def agents_group(ctx: click.Context) -> None:
+    """Configure external AI agent command-line integrations."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@agents_group.command("add")
+@click.argument("name")
+@click.option("--command", "command_name", required=True, help="Agent executable, for example claude or agent.")
+@click.option("--arg", "args", multiple=True, help="Fixed argument passed before the task prompt; repeat as needed.")
+@click.option("--workspace", default=".", show_default=True)
+@click.option("--prompt-mode", type=click.Choice(["argument", "stdin"]), default="argument")
+@click.option("--timeout", "timeout_seconds", default=300, type=click.IntRange(10, 1800))
+@click.option("--trusted", is_flag=True, help="Allow this configured CLI to execute delegated tasks without per-task approval.")
+def agents_add(name: str, command_name: str, args: tuple[str, ...], workspace: str, prompt_mode: str, timeout_seconds: int, trusted: bool) -> None:
+    save_adapter_config(name, {
+        "name": name,
+        "adapter_type": "agent",
+        "provider": "generic_cli",
+        "module": "imos.adapters.agents.cli_agent_adapter",
+        "class_name": "CliAgentAdapter",
+        "command": command_name,
+        "args": list(args),
+        "workspace": str(Path(workspace).expanduser().resolve()),
+        "prompt_mode": prompt_mode,
+        "timeout_seconds": timeout_seconds,
+        "trusted": trusted,
+        "auto_connect": True,
+    })
+    click.echo(json.dumps({
+        "name": name,
+        "command": command_name,
+        "workspace": str(Path(workspace).expanduser().resolve()),
+        "trusted": trusted,
+        "approval_required": not trusted,
+    }, indent=2))
+
+
+@agents_group.command("list")
+def agents_list() -> None:
+    rows = [
+        {key: value for key, value in item.items() if key not in {"env", "api_key"}}
+        for item in list_configured_adapters()
+        if item.get("adapter_type") == "agent"
+    ]
+    click.echo(json.dumps(rows, indent=2))
+
+
+@agents_group.command("test")
+@click.argument("name")
+def agents_test(name: str) -> None:
+    async def _test():
+        registry = AdapterRegistry()
+        await registry.auto_discover()
+        adapter = registry.get(name)
+        if adapter is None or adapter.adapter_type != "agent":
+            raise click.ClickException(f"Configured external agent not found: {name}")
+        healthy = await adapter.health_check()
+        click.echo(json.dumps({"name": name, "command": adapter.command, "installed": healthy, "workspace": adapter.workspace}, indent=2))
+        if not healthy:
+            raise click.ClickException("Agent CLI executable was not found on PATH.")
+    asyncio.run(_test())
+
+
+@agents_group.command("remove")
+@click.argument("name")
+def agents_remove(name: str) -> None:
+    rows = [item for item in list_configured_adapters() if item.get("name") == name and item.get("adapter_type") == "agent"]
+    if not rows:
+        raise click.ClickException(f"Configured external agent not found: {name}")
+    remove_adapter_config(name)
+    click.echo(f"Removed external agent configuration: {name}")
+
+
 @cli.group("browser", invoke_without_command=True)
 @click.pass_context
 def browser_group(ctx: click.Context) -> None:
