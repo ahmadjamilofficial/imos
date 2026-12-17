@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import re
 import time
 from pathlib import Path
@@ -44,14 +45,27 @@ class IMOSOrchestrator:
 
     async def run(self, user_prompt: str, context: dict | None = None) -> OrchestratorResult:
         started = time.perf_counter()
-        context = context or {}
+        context = dict(context or {})
         persisted_context = {
             key: value for key, value in context.items()
             if not key.startswith("_") and not callable(value)
         }
         self.audit.append("imos_prompt", user_prompt, {"context": persisted_context})
         if self._is_high_risk(user_prompt) and not context.get("confirm"):
-            raise PermissionError("High-risk IMOS task requires context['confirm']=True")
+            approval_callback = context.get("_request_confirmation")
+            approved = False
+            if callable(approval_callback):
+                approval = approval_callback(
+                    "agent task",
+                    "the request may delete data, change system settings, or perform another high-impact action",
+                    {"prompt": user_prompt},
+                )
+                if inspect.isawaitable(approval):
+                    approval = await approval
+                approved = bool(approval)
+            if not approved:
+                raise PermissionError("High-risk IMOS task requires explicit user confirmation.")
+            context["confirm"] = True
 
         from imos.agent_loop import AgentLoop
 
