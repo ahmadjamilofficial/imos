@@ -3,7 +3,7 @@
 ## Credentials
 
 - Model API keys are stored in the OS credential store when available, or referenced through environment variables.
-- MCP and external-agent profiles store environment-variable names, not secret values.
+- MCP and external-agent profiles store environment-variable names, not secret values. Child processes receive a minimal environment; credentials are passed only through explicitly mapped environment variables.
 - Do not put credentials in prompts, user memories, source code, YAML profiles or issue reports.
 - Rotate any credential that may have been committed to an older repository revision.
 
