@@ -180,6 +180,36 @@ class AgentLoop:
                 })
             tool_map["imos_delegate_agent"] = ("__agent__", "delegate_agent")
 
+        model_management_schema = {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "add", "use", "remove"]},
+                "name": {"type": "string"},
+                "provider": {"type": "string", "description": "Provider preset such as openai, anthropic, groq, ollama, lmstudio, vllm, or custom."},
+                "model": {"type": "string", "description": "Exact model or deployment ID."},
+                "base_url": {"type": "string", "description": "Custom or OpenAI-compatible endpoint URL."},
+                "api_key_env": {"type": "string", "description": "Environment-variable name for the credential; never pass the secret itself."},
+                "set_default": {"type": "boolean"},
+            },
+            "required": ["action"],
+        }
+        if anthropic:
+            schemas.append({
+                "name": "imos_manage_model_connection",
+                "description": "List or configure model connections. Adding, switching, or removing a model persists settings and requires user approval. Credentials must be referenced by environment-variable name, never passed as tool arguments. New connections become available on the next agent turn.",
+                "input_schema": model_management_schema,
+            })
+        else:
+            schemas.append({
+                "type": "function",
+                "function": {
+                    "name": "imos_manage_model_connection",
+                    "description": "List or configure model connections. Adding, switching, or removing a model persists settings and requires user approval. Credentials must be referenced by environment-variable name, never passed as tool arguments. New connections become available on the next agent turn.",
+                    "parameters": model_management_schema,
+                },
+            })
+        tool_map["imos_manage_model_connection"] = ("__integration__", "model_connection")
+
         models = self.registry.get_by_type("model")
         has_alternate_model = any(adapter is not self.model_adapter for adapter in models)
         if has_alternate_model and (context or {}).get("allow_delegation", True):
@@ -422,6 +452,81 @@ class AgentLoop:
             metadata={"delegated": True, "delegate_name": delegate.name, "delegated_task": task_text},
         )
 
+    async def _manage_model_connection(self, arguments: dict[str, Any], context: dict[str, Any]) -> IMOSResult:
+        from imos.config import load_connections_config, remove_adapter_config, save_settings
+        from imos.model_providers import add_model_connection, model_connection_status
+        action = str(arguments.get("action") or "list").lower()
+        name = str(arguments.get("name") or "").strip()
+        if action == "list":
+            return IMOSResult(str(uuid.uuid4()), "model_manager", True, output={"connections": model_connection_status()})
+        if action not in {"add", "use", "remove"}:
+            return IMOSResult(str(uuid.uuid4()), "model_manager", False, error="Action must be list, add, use, or remove.")
+        approved = bool(context.get("confirm"))
+        if not approved:
+            callback = context.get("_request_confirmation")
+            if callable(callback):
+                response = callback(
+                    "manage_model_connection",
+                    f"persistently {action} an AI model connection",
+                    {key: value for key, value in arguments.items() if key not in {"api_key"}},
+                )
+                if inspect.isawaitable(response):
+                    response = await response
+                approved = bool(response)
+        if not approved:
+            return IMOSResult(str(uuid.uuid4()), "model_manager", False, error="Approval required before changing model connection settings. No changes were made.")
+        if not name:
+            return IMOSResult(str(uuid.uuid4()), "model_manager", False, error="A connection name is required.")
+        if action == "add":
+            try:
+                saved = add_model_connection(
+                    name=name,
+                    provider=str(arguments.get("provider") or "custom"),
+                    model=str(arguments.get("model") or ""),
+                    base_url=str(arguments.get("base_url") or ""),
+                    api_key="",
+                    api_key_env=str(arguments.get("api_key_env") or ""),
+                    set_default=bool(arguments.get("set_default", False)),
+                )
+            except (ValueError, RuntimeError) as exc:
+                return IMOSResult(str(uuid.uuid4()), "model_manager", False, error=str(exc))
+            env_name = str(saved.get("api_key_env") or "")
+            credential_ready = bool(env_name and __import__("os").environ.get(env_name))
+            return IMOSResult(
+                str(uuid.uuid4()),
+                "model_manager",
+                True,
+                output={
+                    "connection": saved,
+                    "credential_configured": credential_ready,
+                    "next_step": None if credential_ready else f"Set environment variable {env_name} and test the connection before using it.",
+                    "available_next_turn": True,
+                },
+            )
+        configured = next(
+            (row for row in self.registry.get_all() if row.name == name and row.adapter_type == "model"),
+            None,
+        )
+        if action == "use":
+            rows = model_connection_status()
+            if not any(row.get("name") == name for row in rows):
+                return IMOSResult(str(uuid.uuid4()), "model_manager", False, error=f"Model connection not found: {name}")
+            settings = load_connections_config().get("settings", {})
+            settings["default_model"] = name
+            settings["result_synthesis_model"] = name
+            save_settings(settings)
+            return IMOSResult(str(uuid.uuid4()), "model_manager", True, output={"default_model": name, "available_next_turn": True})
+        rows = model_connection_status()
+        if not any(row.get("name") == name for row in rows):
+            return IMOSResult(str(uuid.uuid4()), "model_manager", False, error=f"Model connection not found: {name}")
+        remove_adapter_config(name)
+        try:
+            import keyring
+            keyring.delete_password("imos.model", name)
+        except Exception:
+            pass
+        return IMOSResult(str(uuid.uuid4()), "model_manager", True, output={"removed": name, "available_next_turn": True})
+
     async def _delegate_external_agent(self, arguments: dict[str, Any], context: dict[str, Any]) -> IMOSResult:
         agent_name = str(arguments.get("agent") or "").strip()
         task_text = str(arguments.get("task") or "").strip()
@@ -478,6 +583,8 @@ class AgentLoop:
         context: dict[str, Any],
         tool_map: dict[str, tuple[str, str]],
     ) -> IMOSResult:
+        if adapter_name == "__integration__" and capability == "model_connection":
+            return await self._manage_model_connection(arguments, context)
         if adapter_name == "__agent__" and capability == "delegate_task":
             return await self._delegate_task(arguments)
         if adapter_name == "__agent__" and capability == "delegate_agent":
