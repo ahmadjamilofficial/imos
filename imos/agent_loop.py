@@ -211,7 +211,7 @@ class AgentLoop:
             for key in ("path", "url", "title", "returncode", "status", "pid", "port", "exists", "count"):
                 if key in output and output[key] not in (None, ""):
                     value = re.sub(
-                        r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*[^\s,;]+",
+                        r"(?i)(api[_-]?key|token|password|secret|authorization|bearer|cookie|session)\s*[:=]\s*[^\s,;]+",
                         r"\1=[REDACTED]",
                         str(output[key]),
                     )
