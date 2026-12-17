@@ -43,6 +43,9 @@ def save_mcp_server(config: dict[str, Any]) -> dict[str, Any]:
     if transport == "http" and not str(config.get("url") or "").startswith(("http://", "https://")):
         raise ValueError("HTTP MCP servers require an http:// or https:// URL.")
     safe = dict(config)
+    forbidden_secret_fields = {"api_key", "token", "password", "secret", "authorization", "headers"}
+    if forbidden_secret_fields.intersection(str(key).lower() for key in safe):
+        raise ValueError("MCP credentials must be supplied through environment-variable references, never literal secret fields.")
     safe.update({"name": name, "transport": transport, "enabled": bool(config.get("enabled", True))})
     # Credentials are referenced by environment-variable name, never stored as values.
     if "headers" in safe:
