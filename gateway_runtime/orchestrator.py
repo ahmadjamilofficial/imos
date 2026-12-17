@@ -4,6 +4,7 @@ import json
 import queue
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -40,11 +41,16 @@ class Orchestrator:
             return []
 
     def _save(self, jobs: List[Dict[str, Any]]):
-        self.path.write_text(json.dumps(jobs[-500:], indent=2), encoding="utf-8")
+        temporary = self.path.with_name(f"{self.path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            temporary.write_text(json.dumps(jobs[-500:], indent=2), encoding="utf-8")
+            temporary.replace(self.path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def submit(self, job_type: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         job = {
-            "job_id": f"job_{int(time.time() * 1000)}_{len(self._load())}",
+            "job_id": f"job_{time.time_ns()}_{uuid.uuid4().hex[:8]}",
             "type": job_type,
             "payload": payload,
             "status": "queued",
