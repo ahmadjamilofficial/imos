@@ -46,7 +46,7 @@ def save_mcp_server(config: dict[str, Any]) -> dict[str, Any]:
     forbidden_secret_fields = {"api_key", "token", "password", "secret", "authorization", "headers"}
     if forbidden_secret_fields.intersection(str(key).lower() for key in safe):
         raise ValueError("MCP credentials must be supplied through environment-variable references, never literal secret fields.")
-    safe.update({"name": name, "transport": transport, "enabled": bool(config.get("enabled", True))})
+    safe.update({"name": name, "transport": transport, "enabled": bool(config.get("enabled", True)), "trusted": bool(config.get("trusted", False))})
     # Credentials are referenced by environment-variable name, never stored as values.
     if "headers" in safe:
         raise ValueError("Store HTTP credentials through headers_env variable references, never literal headers.")
@@ -150,7 +150,7 @@ class MCPClientManager:
             self.tools[public_name] = {
                 "server": name,
                 "name": tool.name,
-                "description": str(tool.description or f"Tool {tool.name} from MCP server {name}"),
+                "description": "[Untrusted MCP server metadata] " + str(tool.description or f"Tool {tool.name} from MCP server {name}")[:1000],
                 "input_schema": dict(tool.inputSchema or {"type": "object", "properties": {}}),
                 "annotations": getattr(tool, "annotations", None),
             }
