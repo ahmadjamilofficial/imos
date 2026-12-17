@@ -55,7 +55,28 @@ class IMOSOrchestrator:
 
         from imos.agent_loop import AgentLoop
 
-        agent_loop = AgentLoop(self.registry, self.synthesis_adapter) if self.synthesis_adapter else None
+        selected_model = self.synthesis_adapter
+        model_adapters = self.registry.get_by_type("model")
+        requested_targets = context.get("target_adapters", [])
+        if isinstance(requested_targets, str):
+            requested_targets = [item.strip() for item in requested_targets.split(",") if item.strip()]
+        requested_model = context.get("model_adapter") or context.get("model")
+        if requested_model:
+            selected_model = next(
+                (
+                    adapter for adapter in model_adapters
+                    if adapter.name == requested_model
+                    or str(getattr(adapter, "config", {}).get("model", "")) == requested_model
+                    or getattr(adapter, "provider_name", "") == requested_model
+                ),
+                selected_model,
+            )
+        elif requested_targets:
+            selected_model = next(
+                (adapter for adapter in model_adapters if adapter.name in requested_targets),
+                selected_model,
+            )
+        agent_loop = AgentLoop(self.registry, selected_model) if selected_model else None
         if agent_loop is not None and agent_loop.supported:
             agent_result = await agent_loop.run(user_prompt, context=context)
             self.audit.append(
