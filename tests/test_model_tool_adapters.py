@@ -88,8 +88,8 @@ def test_openai_compatible_adapter_preserves_normalized_tool_calls(monkeypatch) 
     async def fake_chat(_payload):
         return {"output": "", "metadata": {"tool_calls": expected}}
 
-    async def fake_retry(_func, *args, **kwargs):
-        return await args[0](*args[1:], **kwargs)
+    async def fake_retry(func, *args, **kwargs):
+        return await func(*args, **kwargs)
 
     monkeypatch.setattr(adapter, "_chat", fake_chat)
     monkeypatch.setattr(adapter, "_retry", fake_retry)
