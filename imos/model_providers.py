@@ -131,6 +131,7 @@ def model_connection_status() -> list[dict[str, Any]]:
             "provider": item.get("provider_label") or item.get("provider"),
             "model": item.get("model"),
             "base_url": item.get("base_url") or None,
+            "api_key_env": env_name or None,
             "credential_configured": has_secret or item.get("provider") == "openai_compatible" and item.get("api_key") == "local",
             "default": item.get("name") == default_name,
         })
