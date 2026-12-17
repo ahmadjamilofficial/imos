@@ -72,3 +72,13 @@ def test_generic_provider_adapter_uses_agent_loop_protocol() -> None:
         "base_url": "https://openrouter.ai/api/v1",
     })
     assert adapter.provider_name == "openai_compatible"
+
+
+def test_model_provider_rejects_secret_as_environment_variable_name() -> None:
+    with pytest.raises(ValueError, match="environment-variable names"):
+        add_model_connection(
+            "bad",
+            "openai",
+            "gpt-4o",
+            api_key_env="sk-proj-this-is-a-secret-value-not-an-env-var",
+        )
