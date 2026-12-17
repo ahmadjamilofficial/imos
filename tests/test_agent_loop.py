@@ -37,12 +37,30 @@ class FakeOSAdapter:
         return IMOSResult(task.task_id, self.name, True, output=output)
 
 
+class FakeBrowserAdapter:
+    name = "local_browser"
+    adapter_type = "webapp"
+    capabilities = ["navigate"]
+
+    async def navigate(self, url: str):
+        return {"url": url}
+
+    async def send(self, task):
+        output = await self.navigate(**task.metadata["params"])
+        return IMOSResult(task.task_id, self.name, True, output=output)
+
+
 class FakeRegistry:
-    def __init__(self, adapter) -> None:
+    def __init__(self, adapter, browser=None) -> None:
         self.adapter = adapter
+        self.browser = browser
 
     def get(self, name: str):
-        return self.adapter if name == "local_os" else None
+        if name == "local_os":
+            return self.adapter
+        if name == "local_browser":
+            return self.browser
+        return None
 
     def get_by_type(self, adapter_type: str):
         return [self.adapter] if adapter_type == "os" else []
@@ -163,3 +181,14 @@ def test_agent_loop_receives_prior_session_conversation() -> None:
     assert model.first_messages[1]["content"] == "Earlier, create a small dashboard."
     assert model.first_messages[2]["content"] == "I inspected the project structure."
     assert model.first_messages[3]["content"] == "Continue from there."
+
+
+
+def test_agent_loop_discovers_browser_capabilities_dynamically() -> None:
+    adapter = FakeOSAdapter()
+    browser = FakeBrowserAdapter()
+    loop = AgentLoop(FakeRegistry(adapter, browser), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, tool_map = loop._tool_schemas()
+
+    assert any(item.get("function", {}).get("name") == "imos_browser_navigate" for item in schemas)
+    assert tool_map["imos_browser_navigate"] == ("local_browser", "navigate")
