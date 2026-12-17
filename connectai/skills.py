@@ -24,10 +24,33 @@ class LoadedSkill:
 
 
 class SkillRegistry:
-    def __init__(self, workspace_root: Path, bundled_root: Path | None = None, extra_dirs: Iterable[Path] | None = None):
-        self.workspace_root = workspace_root
-        self.bundled_root = bundled_root or (Path.cwd() / "skills")
+    def __init__(
+        self,
+        workspace_root: Path,
+        bundled_root: Path | None = None,
+        extra_dirs: Iterable[Path] | None = None,
+        trusted_dirs: Iterable[Path] | None = None,
+    ):
+        self.workspace_root = Path(workspace_root)
+        self.bundled_root = Path(bundled_root or (Path.cwd() / "skills"))
         self.extra_dirs = [Path(item) for item in (extra_dirs or [])]
+        # Python skill handlers execute with the IMOS process' privileges.
+        # Only bundled skills are trusted by default; third-party roots require
+        # an explicit trust decision by the embedding application/user.
+        self.trusted_dirs = [Path(item).resolve() for item in (trusted_dirs or [])]
+
+    @staticmethod
+    def _is_within(path: Path, root: Path) -> bool:
+        try:
+            path.resolve().relative_to(root.resolve())
+            return True
+        except ValueError:
+            return False
+
+    def _is_trusted_source(self, source: str, root: Path) -> bool:
+        if source == "bundled" and self._is_within(root, self.bundled_root):
+            return True
+        return any(self._is_within(root, trusted) for trusted in self.trusted_dirs)
 
     def search_roots(self) -> List[tuple[str, Path]]:
         home = Path.home()
@@ -55,6 +78,10 @@ class SkillRegistry:
         handler_py = directory / "handler.py"
         if not skill_md.exists() or not handler_py.exists():
             return None
+        # A trusted skill directory must not smuggle executable code or
+        # metadata in through symlinks that escape the reviewed directory.
+        if not self._is_within(skill_md, directory) or not self._is_within(handler_py, directory):
+            return None
         module = self._load_handler_module(directory.name, handler_py)
         description = skill_md.read_text(encoding="utf-8").strip()
         schema = getattr(module, "TOOL_SCHEMA", {"type": "object", "properties": {}})
@@ -73,7 +100,12 @@ class SkillRegistry:
         for source, root in self.search_roots():
             if not root.exists() or not root.is_dir():
                 continue
+            if not self._is_trusted_source(source, root):
+                continue
             for directory in sorted(root.iterdir()):
+                # Do not follow a skill directory symlink outside its trusted root.
+                if not self._is_within(directory, root):
+                    continue
                 if not directory.is_dir():
                     continue
                 skill = self._load_skill(source, directory)
