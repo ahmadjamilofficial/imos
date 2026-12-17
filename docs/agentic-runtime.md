@@ -23,7 +23,7 @@ Other model adapters are not silently routed through the fixed-plan planner. IMO
 
 ## Approval boundaries
 
-The model cannot approve its own actions. The runtime requires explicit `context["confirm"] = True` for destructive operations and for selected sensitive actions. Examples include deleting files, terminating processes, changing registry/environment settings, power management, destructive shell commands, overwriting existing files, reading credential-like files, reading clipboard/environment/registry values, browser form submission, file upload, and replaying browser actions.
+The model cannot approve its own actions. In the interactive CLI, high-impact requests and sensitive tool calls trigger a separate `click.confirm` prompt; non-interactive callers must supply an explicit trusted approval context. Examples include deleting files, terminating processes, changing registry/environment settings, power management, destructive shell commands, overwriting existing files, reading credential-like files, reading clipboard/environment/registry values, consequential desktop clicks/Enter presses, browser form submission, file upload, and replaying browser actions.
 
 If approval is absent, the tool returns an approval-required result and performs no action. Do not remove these checks to make the assistant appear more autonomous.
 
