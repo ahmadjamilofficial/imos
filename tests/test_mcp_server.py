@@ -77,3 +77,10 @@ def test_mcp_installer_merges_existing_client_servers(tmp_path: Path, monkeypatc
     payload = json.loads(cursor.read_text(encoding="utf-8"))
     assert payload["mcpServers"]["other"]["command"] == "other-tool"
     assert payload["mcpServers"]["imos"]["args"] == ["-m", "imos.mcp_server"]
+
+
+
+def test_mcp_rejects_invalid_json_rpc_envelopes() -> None:
+    server = IMOSMCPServer()
+    result = asyncio.run(server._dispatch({"jsonrpc": "1.0", "id": 9, "method": "tools/list"}))
+    assert result["error"]["code"] == -32600
