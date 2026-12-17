@@ -57,3 +57,36 @@ def test_save_state_restricts_local_session_file_permissions(tmp_path: Path):
 
     if manager.state_path.exists():
         assert manager.state_path.stat().st_mode & 0o077 == 0
+
+
+def test_session_token_is_not_persisted_in_plaintext_and_bearer_still_validates(tmp_path: Path):
+    manager = ClerkAuthManager(tmp_path)
+    from gateway_runtime.auth import AuthState
+
+    manager.save_state(AuthState(signed_in=True, local_session_id="session-1", token="sensitive-jwt"))
+    persisted = manager.state_path.read_text(encoding="utf-8")
+
+    assert "sensitive-jwt" not in persisted
+    assert "token_hash" in persisted
+    assert manager.validate_bearer("Bearer sensitive-jwt") is True
+    assert manager.validate_bearer("Bearer different-jwt") is False
+
+
+def test_legacy_plaintext_session_token_is_migrated_to_hash_on_save(tmp_path: Path):
+    import json
+
+    manager = ClerkAuthManager(tmp_path)
+    manager.state_path.write_text(json.dumps({
+        "signed_in": True,
+        "local_session_id": "legacy-session",
+        "user_id": "legacy-user",
+        "token": "legacy-jwt",
+    }), encoding="utf-8")
+
+    state = manager.load_state()
+    assert state.token == ""
+    assert manager.validate_bearer("legacy-jwt") is True
+
+    manager.save_state(state)
+    persisted = manager.state_path.read_text(encoding="utf-8")
+    assert "legacy-jwt" not in persisted
