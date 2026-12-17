@@ -48,6 +48,7 @@ class IMOSSessionRuntime:
         merged_context = dict(context or {})
         merged_context["session_id"] = session_id
         merged_context.setdefault("session_name", session_name)
+        merged_context["session_history"] = self.sessions.history(session_id, limit=30)
 
         self.sessions.append_message(session_id, "user", prompt)
         self.sessions.set_status(session_id, "running")
