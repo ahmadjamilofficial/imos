@@ -29,7 +29,7 @@ If approval is absent, the tool returns an approval-required result and performs
 
 ## Browser and desktop notes
 
-The browser adapter launches its own Playwright-managed Chromium instance. It does not attach to an already-open Chrome or Edge profile. Browser cookies and arbitrary page JavaScript execution are not exposed to the model tool list. Screenshots are passed back to vision-capable models when the selected model supports images.
+The browser adapter launches its own Playwright-managed Chromium instance (headless by default; set `HEADLESS=false` in its adapter config to make that window visible). It does not attach to an already-open Chrome or Edge profile. Browser cookies and arbitrary page JavaScript execution are not exposed to the model tool list. Screenshots are passed back to vision-capable models when the selected model supports images.
 
 Desktop keyboard/mouse and screenshot support depend on the local operating system, permissions, display session, and installed dependencies. Headless CI can validate the orchestration logic but cannot prove that Windows desktop interaction works on a user's machine.
 
