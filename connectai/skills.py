@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
@@ -76,7 +77,7 @@ class SkillRegistry:
         if not isinstance(trusted, dict):
             return
         for name, expected_digest in trusted.items():
-            if not isinstance(name, str) or not name or Path(name).name != name:
+            if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,57}", name):
                 continue
             candidate = self.managed_root / name
             if candidate.is_symlink() or not candidate.is_dir():
@@ -86,7 +87,7 @@ class SkillRegistry:
             try:
                 if directory_digest(candidate) == str(expected_digest):
                     self.trusted_dirs.append(candidate.resolve())
-            except OSError:
+            except (OSError, ValueError):
                 continue
 
     @staticmethod
