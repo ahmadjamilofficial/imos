@@ -11,7 +11,7 @@ from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse
 
 from imos.orchestrator import IMOSOrchestrator
 from imos.registry import AdapterRegistry
@@ -236,15 +236,6 @@ class IMOSMCPServer:
             if response is None:
                 return Response(status_code=202)
             return JSONResponse(response)
-
-        @self.app.get("/mcp/sse")
-        async def mcp_sse():
-            async def stream():
-                initialized = await self.initialize()
-                yield f"event: message\ndata: {json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized', 'params': initialized})}\n\n"
-                yield f"event: message\ndata: {json.dumps({'jsonrpc': '2.0', 'id': 1, 'result': await self.tools_list()})}\n\n"
-
-            return StreamingResponse(stream(), media_type="text/event-stream")
 
     async def _dispatch(self, payload: dict[str, Any]) -> dict[str, Any] | None:
         method = payload.get("method")
