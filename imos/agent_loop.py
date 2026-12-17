@@ -272,6 +272,8 @@ class AgentLoop:
             return f"{name} changes or removes system data"
         if name in self.SENSITIVE_READ_TOOLS:
             return f"{name} may expose private system information"
+        if name == "start_process":
+            return "starting a local program or server changes system state"
         if name == "read_file":
             raw_path = Path(str(arguments.get("path", ""))).expanduser()
             try:
@@ -315,7 +317,7 @@ class AgentLoop:
             return "changing system services can affect the operating system"
         if name == "download_file":
             suffix = Path(str(arguments.get("path", ""))).suffix.lower()
-            if suffix in {".exe", ".msi", ".bat", ".cmd", ".ps1", ".scr", ".dll", ".com", ".jar"}:
+            if suffix in {".exe", ".msi", ".bat", ".cmd", ".ps1", ".scr", ".dll", ".com", ".jar", ".zip", ".rar", ".7z", ".tar", ".gz"}:
                 return "the download is an executable or script that could change the system"
         if name == "write_file":
             path = Path(str(arguments.get("path", ""))).expanduser()
