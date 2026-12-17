@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+import asyncio
+
+from imos.orchestrator import IMOSOrchestrator
+
+
+class FakeAudit:
+    def append(self, *args, **kwargs):
+        return None
+
+
+class FakeContext:
+    def add_entry(self, *args, **kwargs):
+        return None
+
+
+class UnsupportedModel:
+    name = "gemini-main"
+    provider_name = "gemini"
+    config = {"model": "gemini-pro"}
+
+
+class FakeOS:
+    name = "local_os"
+    adapter_type = "os"
+    capabilities = []
+
+
+class FakeRegistry:
+    def __init__(self):
+        self.os = FakeOS()
+        self.model = UnsupportedModel()
+
+    def get(self, name: str):
+        return self.os if name == "local_os" else None
+
+    def get_by_type(self, adapter_type: str):
+        if adapter_type == "os":
+            return [self.os]
+        if adapter_type == "model":
+            return [self.model]
+        return []
+
+
+class ForbiddenLegacyRouter:
+    async def decompose(self, *args, **kwargs):
+        raise AssertionError("The fixed-plan router must not run implicitly.")
+
+
+def test_orchestrator_fails_closed_instead_of_using_fixed_plan_for_unsupported_provider() -> None:
+    orchestrator = object.__new__(IMOSOrchestrator)
+    orchestrator.registry = FakeRegistry()
+    orchestrator.synthesis_adapter = orchestrator.registry.model
+    orchestrator.settings = {}
+    orchestrator.audit = FakeAudit()
+    orchestrator.context_manager = FakeContext()
+    orchestrator.router = ForbiddenLegacyRouter()
+
+    result = asyncio.run(orchestrator.run("Create a dashboard."))
+
+    assert result.metadata["completed"] is False
+    assert result.metadata["reason"] == "unsupported_tool_calling_provider"
+    assert "fixed-plan legacy router was not used" in result.final_response
