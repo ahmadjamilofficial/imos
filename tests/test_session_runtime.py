@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from imos.session_runtime import IMOSSessionRuntime
@@ -73,3 +74,17 @@ def test_session_runtime_persists_progress_and_marks_incomplete_turn(tmp_path) -
     history = runtime.history(session_id)
     assert any("IMOS action" in row["content"] for row in history)
     assert history[-1]["content"] == result.final_response
+
+
+
+def test_session_runtime_marks_stale_running_session_interrupted(tmp_path) -> None:
+    runtime = IMOSSessionRuntime(orchestrator=object(), root=tmp_path)
+    session_id = runtime.ensure_session("parent")
+    runtime.sessions.set_status(session_id, "running")
+    session = runtime.sessions.require(session_id)
+    session.updated_at = (datetime.now(timezone.utc) - timedelta(minutes=20)).isoformat()
+    runtime.sessions._write(session)
+
+    assert runtime.ensure_session("parent") == session_id
+    assert runtime.sessions.status(session_id)["status"] == "interrupted"
+    assert "interrupted" in runtime.history(session_id)[-1]["content"].lower()
