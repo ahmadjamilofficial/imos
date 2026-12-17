@@ -116,3 +116,14 @@ def test_agent_loop_requires_approval_before_reading_credentials() -> None:
     assert result.metadata["completed"] is True
     assert adapter.read_count == 0
     assert "Approval required" in str(result.subtask_results[0].error)
+
+
+
+def test_agent_loop_gates_destructive_alternate_execution_paths() -> None:
+    adapter = FakeOSAdapter()
+    loop = AgentLoop(FakeRegistry(adapter), FakeModel("imos_echo", {"value": "safe"}))
+
+    assert loop._needs_confirmation("start_process", {"command": "powershell Remove-Item important.txt"})
+    assert loop._needs_confirmation("stream_shell", {"command": "rm -rf important"})
+    assert loop._needs_confirmation("scheduled_tasks", {"action": "create", "task_name": "persist"})
+    assert loop._needs_confirmation("power_management", {"action": "shutdown"})
