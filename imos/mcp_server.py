@@ -107,7 +107,7 @@ class IMOSMCPServer:
         sensitive = {".env", ".ssh", ".aws", ".azure", "credentials", "secrets", "id_rsa", "id_ed25519"}
         return any(
             part.lower() in sensitive
-            or part.lower().startswith(".env.")
+            or (part.lower().startswith(".env.") and part.lower() not in {".env.example", ".env.sample", ".env.template"})
             or part.lower().endswith((".pem", ".p12", ".pfx", ".key"))
             or any(token in part.lower() for token in ("password", "secret", "token", "credential", "private_key"))
             for part in path.parts
@@ -137,6 +137,8 @@ class IMOSMCPServer:
 
         if name == "imos_write_file":
             path = self._workspace_path(arguments["path"])
+            if self._sensitive_path(path):
+                return self._tool_result("This MCP endpoint does not create or modify credential-like files. No file was changed.", True)
             if path.exists():
                 return self._tool_result("This MCP endpoint cannot approve overwrites. No file was changed; use the interactive IMOS workflow for this action.", True)
             path.parent.mkdir(parents=True, exist_ok=True)
