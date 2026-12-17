@@ -149,6 +149,34 @@ class AgentLoop:
             for public_name, (server_name, tool_name) in mcp_map.items():
                 tool_map[public_name] = (f"__mcp__:{server_name}", tool_name)
 
+        external_agents = self.registry.get_by_type("agent")
+        if external_agents and (context or {}).get("allow_delegation", True):
+            agent_names = [adapter.name for adapter in external_agents]
+            agent_schema = {
+                "type": "object",
+                "properties": {
+                    "task": {"type": "string", "description": "A concrete subtask for the configured external coding/research agent."},
+                    "agent": {"type": "string", "enum": agent_names, "description": "Configured external agent to run."},
+                },
+                "required": ["task", "agent"],
+            }
+            if anthropic:
+                schemas.append({
+                    "name": "imos_delegate_agent",
+                    "description": "Delegate a concrete task to a configured external agent CLI. It may read and modify its configured workspace; user approval is required unless that agent was explicitly marked trusted.",
+                    "input_schema": agent_schema,
+                })
+            else:
+                schemas.append({
+                    "type": "function",
+                    "function": {
+                        "name": "imos_delegate_agent",
+                        "description": "Delegate a concrete task to a configured external agent CLI. It may read and modify its configured workspace; user approval is required unless that agent was explicitly marked trusted.",
+                        "parameters": agent_schema,
+                    },
+                })
+            tool_map["imos_delegate_agent"] = ("__agent__", "delegate_agent")
+
         models = self.registry.get_by_type("model")
         has_alternate_model = any(adapter is not self.model_adapter for adapter in models)
         if has_alternate_model and (context or {}).get("allow_delegation", True):
@@ -389,6 +417,54 @@ class AgentLoop:
             metadata={"delegated": True, "delegate_name": delegate.name},
         )
 
+    async def _delegate_external_agent(self, arguments: dict[str, Any], context: dict[str, Any]) -> IMOSResult:
+        agent_name = str(arguments.get("agent") or "").strip()
+        task_text = str(arguments.get("task") or "").strip()
+        adapter = next((item for item in self.registry.get_by_type("agent") if item.name == agent_name), None)
+        if adapter is None:
+            return IMOSResult(task_id=str(uuid.uuid4()), adapter_name=agent_name or "external_agent", success=False, error="Configured external agent was not found.")
+        if not task_text:
+            return IMOSResult(task_id=str(uuid.uuid4()), adapter_name=adapter.name, success=False, error="Delegated task cannot be empty.")
+        if not bool(adapter.config.get("trusted", False)):
+            approved = bool(context.get("confirm"))
+            if not approved:
+                approval_callback = context.get("_request_confirmation")
+                if callable(approval_callback):
+                    approval = approval_callback(
+                        "delegate_agent",
+                        "the external agent CLI can inspect and modify its configured workspace and execute local commands",
+                        {"agent": adapter.name, "task": task_text},
+                    )
+                    if inspect.isawaitable(approval):
+                        approval = await approval
+                    approved = bool(approval)
+            if not approved:
+                return IMOSResult(
+                    task_id=str(uuid.uuid4()),
+                    adapter_name=adapter.name,
+                    success=False,
+                    error="Approval required: external agent execution can modify files and run local commands. No agent was started.",
+                )
+        task = IMOSTask(
+            task_id=str(uuid.uuid4()),
+            prompt=task_text,
+            subtask_type="delegate_prompt",
+            target_adapter=adapter.name,
+            context={"workspace": adapter.config.get("workspace")},
+            metadata={"action": "delegate_prompt", "prompt": task_text},
+            timeout_seconds=int(adapter.config.get("timeout_seconds", 300)),
+        )
+        response = await adapter.send(task)
+        return IMOSResult(
+            task_id=task.task_id,
+            adapter_name=adapter.name,
+            success=response.success,
+            output={"agent": adapter.name, "result": response.output} if response.success else None,
+            error=response.error,
+            duration_ms=response.duration_ms,
+            metadata={"delegated": True, "external_agent": True, "delegate_name": adapter.name},
+        )
+
     async def _execute_tool(
         self,
         adapter_name: str,
@@ -399,6 +475,8 @@ class AgentLoop:
     ) -> IMOSResult:
         if adapter_name == "__agent__" and capability == "delegate_task":
             return await self._delegate_task(arguments)
+        if adapter_name == "__agent__" and capability == "delegate_agent":
+            return await self._delegate_external_agent(arguments, context)
         if adapter_name.startswith("__mcp__:"):
             server_name = adapter_name.split(":", 1)[1]
             definition = (self.mcp_manager.tools.get(f"mcp__{server_name}__{capability}") if self.mcp_manager else None)
