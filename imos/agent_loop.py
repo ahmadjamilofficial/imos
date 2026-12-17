@@ -52,6 +52,8 @@ class AgentLoop:
         self.registry = registry
         self.model_adapter = model_adapter
         self.os_adapter = registry.get("local_os") or next(iter(registry.get_by_type("os")), None)
+        self.browser_adapter = registry.get("local_browser")
+        self.tool_adapters = [adapter for adapter in (self.os_adapter, self.browser_adapter) if adapter is not None]
 
     @property
     def supported(self) -> bool:
@@ -91,10 +93,11 @@ class AgentLoop:
         anthropic = getattr(self.model_adapter, "provider_name", "") == "anthropic"
         schemas: list[dict[str, Any]] = []
         tool_map: dict[str, str] = {}
-        for capability in self.os_adapter.capabilities:
-            method = getattr(self.os_adapter, capability, None)
-            if not callable(method) or capability.startswith("_"):
-                continue
+        for adapter in self.tool_adapters:
+            for capability in adapter.capabilities:
+                method = getattr(adapter, capability, None)
+                if not callable(method) or capability.startswith("_") or capability in {"execute_javascript", "cookies"}:
+                    continue
             signature = inspect.signature(method)
             try:
                 type_hints = get_type_hints(method)
@@ -112,16 +115,17 @@ class AgentLoop:
                 if parameter.default is inspect.Signature.empty:
                     required.append(parameter.name)
             description = inspect.getdoc(method) or f"Use the local computer capability {capability}."
-            name = f"imos_{capability}"
-            input_schema = {"type": "object", "properties": properties, "required": required}
-            if anthropic:
-                schemas.append({"name": name, "description": description, "input_schema": input_schema})
-            else:
-                schemas.append({
-                    "type": "function",
-                    "function": {"name": name, "description": description, "parameters": input_schema},
-                })
-            tool_map[name] = capability
+                adapter_prefix = "local_os" if adapter is self.os_adapter else "browser"
+                name = f"imos_{capability}" if adapter is self.os_adapter else f"imos_{adapter_prefix}_{capability}"
+                input_schema = {"type": "object", "properties": properties, "required": required}
+                if anthropic:
+                    schemas.append({"name": name, "description": description, "input_schema": input_schema})
+                else:
+                    schemas.append({
+                        "type": "function",
+                        "function": {"name": name, "description": description, "parameters": input_schema},
+                    })
+                tool_map[name] = (adapter.name, capability)
         return schemas, tool_map
 
     def _tool_calls(self, metadata: dict[str, Any]) -> list[dict[str, Any]]:
@@ -158,6 +162,16 @@ class AgentLoop:
     def _needs_confirmation(self, name: str, arguments: dict[str, Any]) -> str | None:
         if name in self.DESTRUCTIVE_TOOLS:
             return f"{name} changes or removes system data"
+        if name in {"submit", "upload_file", "replay_actions"}:
+            return f"{name} can submit information or make changes on a website"
+        if name == "click":
+            target = f"{arguments.get('text', '')} {arguments.get('selector', '')}".lower()
+            if any(token in target for token in ("buy", "purchase", "checkout", "pay", "delete", "remove", "send", "publish", "post", "confirm")):
+                return "the browser click may submit, purchase, publish, or delete information"
+        if name == "fill":
+            target = str(arguments.get("selector", "")).lower()
+            if any(token in target for token in ("password", "card", "payment", "secret", "token")):
+                return "the browser field may contain credentials or payment information"
         if name == "run_shell":
             command = str(arguments.get("command", ""))
             if self.DESTRUCTIVE_SHELL.search(command):
@@ -174,25 +188,30 @@ class AgentLoop:
 
     async def _execute_tool(
         self,
+        adapter_name: str,
         capability: str,
         arguments: dict[str, Any],
         context: dict[str, Any],
-        tool_map: dict[str, str],
+        tool_map: dict[str, tuple[str, str]],
     ) -> IMOSResult:
-        assert self.os_adapter is not None
+        adapter = self.registry.get(adapter_name)
+        if adapter is None:
+            adapter = self.os_adapter if self.os_adapter and adapter_name == self.os_adapter.name else self.browser_adapter
+        if adapter is None:
+            return IMOSResult(task_id=str(uuid.uuid4()), adapter_name=adapter_name or "unknown", success=False, error=f"Adapter is unavailable: {adapter_name}")
         confirmation = self._needs_confirmation(capability, arguments)
         if confirmation and not context.get("confirm"):
             return IMOSResult(
                 task_id=str(uuid.uuid4()),
-                adapter_name=self.os_adapter.name,
+                adapter_name=adapter.name,
                 success=False,
                 error=f"Approval required: {confirmation}. No action was taken.",
             )
-        method = getattr(self.os_adapter, capability, None)
+        method = getattr(adapter, capability, None)
         if not callable(method):
             return IMOSResult(
                 task_id=str(uuid.uuid4()),
-                adapter_name=self.os_adapter.name,
+                adapter_name=adapter.name,
                 success=False,
                 error=f"Tool is unavailable: {capability}",
             )
@@ -202,11 +221,11 @@ class AgentLoop:
             task_id=str(uuid.uuid4()),
             prompt=f"Execute the requested {capability} operation.",
             subtask_type=capability,
-            target_adapter=self.os_adapter.name,
+            target_adapter=adapter.name,
             context=context,
             metadata={"action": capability, "params": arguments},
         )
-        return await self.os_adapter.send(task)
+        return await adapter.send(task)
 
     async def run(self, prompt: str, context: dict[str, Any] | None = None) -> OrchestratorResult:
         context = dict(context or {})
@@ -284,14 +303,19 @@ class AgentLoop:
 
             for call in calls:
                 call_name = str(call["name"])
-                capability = tool_map.get(call_name) or call_name.removeprefix("imos_")
+                mapped = tool_map.get(call_name)
+                if mapped:
+                    adapter_name, capability = mapped
+                else:
+                    adapter_name = self.os_adapter.name if self.os_adapter else ""
+                    capability = call_name.removeprefix("imos_")
                 try:
                     arguments = self._parse_arguments(call.get("arguments", {}))
-                    result = await self._execute_tool(capability, arguments, context, tool_map)
+                    result = await self._execute_tool(adapter_name, capability, arguments, context, tool_map)
                 except Exception as exc:
                     result = IMOSResult(
                         task_id=str(uuid.uuid4()),
-                        adapter_name=self.os_adapter.name,
+                        adapter_name=adapter_name or "unknown",
                         success=False,
                         error=str(exc),
                     )
