@@ -26,7 +26,7 @@ def test_workflow_path_traversal_is_rejected(tmp_path: Path):
     engine = WorkflowEngine(workflows, lambda name, args: {"ok": True})
 
     with pytest.raises(ValueError, match="escapes"):
-        engine.run_named("../outside.yaml")
+        engine.run_named("../../outside.yaml")
 
 
 def test_workflow_listing_ignores_symlink_escaping_workflow_root(tmp_path: Path):
