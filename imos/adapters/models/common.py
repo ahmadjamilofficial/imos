@@ -209,6 +209,12 @@ class OpenAICompatibleMixin(AsyncModelAdapter):
     def _build_messages(self, task: IMOSTask) -> list[dict[str, Any]]:
         messages: list[dict[str, Any]] = []
         system_prompt = self._system_prompt(task)
+        history = task.context.get("messages")
+        if isinstance(history, list) and history:
+            messages = [dict(item) for item in history if isinstance(item, dict)]
+            if system_prompt and not any(item.get("role") == "system" for item in messages):
+                messages.insert(0, {"role": "system", "content": system_prompt})
+            return messages
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         images = self._images(task)
@@ -224,7 +230,16 @@ class OpenAICompatibleMixin(AsyncModelAdapter):
 
     async def _chat(self, payload: dict[str, Any]) -> dict[str, Any]:
         data = await self._post_json(f"{self.base_url.rstrip('/')}/chat/completions", payload)
-        output = data["choices"][0]["message"].get("content", "")
+        message = data["choices"][0]["message"]
+        output = message.get("content", "")
+        tool_calls = []
+        for call in message.get("tool_calls") or []:
+            function = call.get("function") or {}
+            tool_calls.append({
+                "id": str(call.get("id", "") or ""),
+                "name": str(function.get("name", "") or ""),
+                "arguments": str(function.get("arguments", "{}") or "{}"),
+            })
         usage = data.get("usage", {})
         return {
             "output": output,
@@ -233,7 +248,7 @@ class OpenAICompatibleMixin(AsyncModelAdapter):
                 completion_tokens=int(usage.get("completion_tokens", 0)),
                 total_tokens=int(usage.get("total_tokens", 0) or 0),
             )
-            | {"raw_response": data},
+            | {"raw_response": data, "tool_calls": tool_calls},
         }
 
     async def _stream_chat(self, payload: dict[str, Any], callback) -> dict[str, Any]:
