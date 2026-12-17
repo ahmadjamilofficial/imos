@@ -60,3 +60,19 @@ def test_mcp_refuses_overwrite_of_existing_workspace_file(tmp_path: Path, monkey
     result = asyncio.run(server.tools_call("imos_write_file", {"path": "keep.txt", "content": "changed"}))
     assert result["isError"] is True
     assert target.read_text(encoding="utf-8") == "original"
+
+
+
+def test_mcp_installer_merges_existing_client_servers(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    cursor = tmp_path / ".cursor" / "mcp.json"
+    cursor.parent.mkdir(parents=True)
+    cursor.write_text('{"mcpServers":{"other":{"command":"other-tool"}}}', encoding="utf-8")
+
+    from imos.mcp_server import install_mcp_configs
+    written = install_mcp_configs()
+
+    assert str(cursor) in written
+    payload = __import__("json").loads(cursor.read_text(encoding="utf-8"))
+    assert payload["mcpServers"]["other"]["command"] == "other-tool"
+    assert payload["mcpServers"]["imos"]["args"] == ["-m", "imos.mcp_server"]
