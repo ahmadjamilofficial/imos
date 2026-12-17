@@ -299,7 +299,7 @@ def connect(add_provider: str | None, name: str | None) -> None:
 
 @cli.command()
 @click.option("--session", "session_name", default="default", help="Session name")
-@click.option("--beast", "beast_mode", is_flag=True, help="Allow specialist delegation to other configured models")
+@click.option("--beast", "beast_mode", is_flag=True, help="Enable broader multi-model analysis and specialist delegation")
 def chat(session_name: str, beast_mode: bool) -> None:
     _interactive_shell(session_name, beast_mode=beast_mode)
 
