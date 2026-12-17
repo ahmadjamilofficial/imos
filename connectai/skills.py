@@ -19,7 +19,10 @@ def directory_digest(directory: Path) -> str:
             raise ValueError(f"skill directory contains a symlink: {item}")
         if not item.is_file():
             continue
-        relative = item.relative_to(root).as_posix()
+        relative_path = item.relative_to(root)
+        if any(part in {".git", "__pycache__"} for part in relative_path.parts) or item.suffix in {".pyc", ".pyo"}:
+            continue
+        relative = relative_path.as_posix()
         digest.update(relative.encode("utf-8"))
         digest.update(b"\\0")
         digest.update(item.read_bytes())
