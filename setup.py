@@ -9,7 +9,7 @@ if SKILLS_ROOT.is_dir():
         if item.is_file() and item.suffix.lower() in {".md", ".py", ".json"}:
             relative_dir = item.parent.relative_to(SKILLS_ROOT)
             destination = Path("share") / "connectai" / "skills" / relative_dir
-            skill_data_files.setdefault(str(destination), []).append(str(item))
+            skill_data_files.setdefault(str(destination), []).append(item.relative_to(ROOT).as_posix())
 
 setup(
     name="connectai",
