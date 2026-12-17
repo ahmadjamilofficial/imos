@@ -98,7 +98,7 @@ def test_workflow_message_step_cannot_bypass_messaging_policy(tmp_path: Path):
     workflow_path = workspace / "workflows" / "notify.yaml"
     workflow_path.parent.mkdir(parents=True, exist_ok=True)
     workflow_path.write_text(
-        "name: notify\nsteps:\n  - type: message\n    target: session:" + session_id + "\n    content: blocked\n",
+        "name: notify\nsteps:\n  - type: message\n    target: telegram:123\n    content: blocked\n",
         encoding="utf-8",
     )
 
