@@ -15,6 +15,7 @@ from gateway_runtime.catalog import ToolCatalog
 from gateway_runtime.canvas_store import CanvasStore
 from gateway_runtime.config import GatewayConfig, resolve_allowed_tool_names
 from gateway_runtime.memory_store import MemoryStore
+from gateway_runtime.media import OpenAIMediaBackend
 from gateway_runtime.messaging import (
     DiscordWebhookConnector,
     SlackBotConnector,
@@ -46,6 +47,7 @@ class AgentRuntime:
         }
         self.workspace = WorkspaceLayout(config.workspace_root)
         self.workspace.bootstrap()
+        self.media = OpenAIMediaBackend(self.workspace.root)
         self.auth = ClerkAuthManager(self.workspace.root, config.clerk_publishable_key, config.auth_enabled, config.webhook_bearer_token)
         self.sessions = SessionManager(self.workspace.sessions_dir)
         self.memory = MemoryStore(self.workspace.memory_dir)
@@ -297,8 +299,14 @@ class AgentRuntime:
                 return ToolExecutionResult(tool_name, True, self.nodes.location(args["node_id"]))
             if tool_name == "message_send":
                 return ToolExecutionResult(tool_name, True, self._send_message(args["target"], args["content"]))
-            if tool_name in {"image_analyze", "image_generate", "music_generate", "video_generate", "tts"}:
-                return ToolExecutionResult(tool_name, False, f"{tool_name} is scaffolded but not wired to an external integration yet")
+            if tool_name == "image_generate":
+                return ToolExecutionResult(tool_name, True, self.media.generate_image(args["prompt"], args.get("size", "1024x1024")))
+            if tool_name == "image_analyze":
+                return ToolExecutionResult(tool_name, True, self.media.analyze_image(args["path"], args.get("prompt", "Describe this image.")))
+            if tool_name == "tts":
+                return ToolExecutionResult(tool_name, True, self.media.text_to_speech(args["text"], args.get("voice", "marin")))
+            if tool_name in {"music_generate", "video_generate"}:
+                return ToolExecutionResult(tool_name, False, f"{tool_name} requires a configured media provider; no compatible provider is configured yet")
             normalized_args = self._normalize_tool_args(tool_name, args)
             return ToolExecutionResult(tool_name, True, AdvancedTools.execute_tracked(tool_name, normalized_args, ai_model=self.ai))
         except Exception as exc:
