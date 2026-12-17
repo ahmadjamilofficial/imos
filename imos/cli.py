@@ -262,7 +262,7 @@ def _interactive_shell(session_name: str, beast_mode: bool = False) -> None:
 @click.pass_context
 def cli(ctx: click.Context) -> None:
     if ctx.invoked_subcommand is None:
-        _launch_legacy_shell()
+        _interactive_shell("default")
 
 
 @cli.command()
@@ -318,9 +318,6 @@ def start(no_browser: bool) -> None:
 @click.option("--session", "session_name", default="default", help="Session name")
 @click.option("--beast", "beast_mode", is_flag=True, help="Fan the prompt out to all configured model and IDE adapters")
 def shell(session_name: str, beast_mode: bool) -> None:
-    if session_name == "default" and not beast_mode:
-        _launch_legacy_shell()
-        return
     _interactive_shell(session_name, beast_mode=beast_mode)
 
 
