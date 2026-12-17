@@ -6,7 +6,7 @@ import re
 import types
 import uuid
 from pathlib import Path
-from typing import Any, Union, get_args, get_origin
+from typing import Any, Union, get_args, get_origin, get_type_hints
 
 from imos.models import IMOSResult, IMOSTask, OrchestratorResult
 from imos.registry import AdapterRegistry
@@ -96,6 +96,10 @@ class AgentLoop:
             if not callable(method) or capability.startswith("_"):
                 continue
             signature = inspect.signature(method)
+            try:
+                type_hints = get_type_hints(method)
+            except Exception:
+                type_hints = {}
             properties: dict[str, Any] = {}
             required: list[str] = []
             for parameter in signature.parameters.values():
@@ -104,7 +108,7 @@ class AgentLoop:
                     inspect.Parameter.VAR_KEYWORD,
                 }:
                     continue
-                properties[parameter.name] = self._schema_for_type(parameter.annotation)
+                properties[parameter.name] = self._schema_for_type(type_hints.get(parameter.name, parameter.annotation))
                 if parameter.default is inspect.Signature.empty:
                     required.append(parameter.name)
             description = inspect.getdoc(method) or f"Use the local computer capability {capability}."
