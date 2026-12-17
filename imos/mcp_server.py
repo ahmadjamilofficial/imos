@@ -106,7 +106,9 @@ class IMOSMCPServer:
         sensitive = {".env", ".ssh", ".aws", ".azure", "credentials", "secrets", "id_rsa", "id_ed25519"}
         return any(
             part.lower() in sensitive
-            or any(token in part.lower() for token in ("password", "secret", "token", "private_key"))
+            or part.lower().startswith(".env.")
+            or part.lower().endswith((".pem", ".p12", ".pfx", ".key"))
+            or any(token in part.lower() for token in ("password", "secret", "token", "credential", "private_key"))
             for part in path.parts
         )
 
