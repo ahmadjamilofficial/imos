@@ -96,3 +96,8 @@ Do not commit API keys, browser state, session data, or local runtime files. Sto
 - [Architecture and integration notes](IMOS_README.md)
 - [CI workflow](.github/workflows/ci.yml)
 - [Windows smoke workflow](.github/workflows/windows-smoke.yml)
+
+
+## Integrations
+
+- [MCP client integration](docs/mcp-integration.md) — stdio and Streamable HTTP servers, dynamic tool discovery, schema validation and permissions.
