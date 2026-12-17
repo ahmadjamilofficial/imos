@@ -1126,6 +1126,88 @@ def browser_tabs() -> None:
 
 @cli.group(invoke_without_command=True)
 @click.pass_context
+def skill(ctx: click.Context) -> None:
+    """Install, inspect, trust, update, and remove local agent skills."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@skill.command("list")
+def skill_list() -> None:
+    from imos.skill_manager import SkillManager
+    click.echo(json.dumps(SkillManager().list_skills(), indent=2))
+
+
+@skill.command("install")
+@click.argument("source_path", type=click.Path(exists=True, file_okay=False, path_type=Path))
+def skill_install(source_path: Path) -> None:
+    from imos.skill_manager import SkillManager
+    try:
+        record = SkillManager().install(source_path)
+    except Exception as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(record, indent=2))
+    click.echo(f"Installed but not trusted. Review the code, then run: imos skill trust {record['name']}")
+
+
+@skill.command("update")
+@click.argument("source_path", type=click.Path(exists=True, file_okay=False, path_type=Path))
+def skill_update(source_path: Path) -> None:
+    from imos.skill_manager import SkillManager
+    try:
+        record = SkillManager().update(source_path)
+    except Exception as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(record, indent=2))
+    click.echo(f"Updated {record['name']}; previous trust was revoked. Review it before trusting again.")
+
+
+@skill.command("trust")
+@click.argument("name")
+@click.option("--yes", is_flag=True, help="Confirm that you reviewed this Python code and accept its process-level permissions.")
+def skill_trust(name: str, yes: bool) -> None:
+    from imos.skill_manager import SkillManager
+    if not yes and not click.confirm(
+        "This skill runs Python code with IMOS's process privileges. Have you reviewed the entire handler and its dependencies?",
+        default=False,
+    ):
+        raise click.Abort()
+    try:
+        record = SkillManager().trust(name)
+    except Exception as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(record, indent=2))
+
+
+@skill.command("untrust")
+@click.argument("name")
+def skill_untrust(name: str) -> None:
+    from imos.skill_manager import SkillManager
+    try:
+        changed = SkillManager().untrust(name)
+    except Exception as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo("Skill trust revoked." if changed else "Skill was not trusted.")
+
+
+@skill.command("remove")
+@click.argument("name")
+@click.option("--yes", is_flag=True, help="Skip the removal confirmation.")
+def skill_remove(name: str, yes: bool) -> None:
+    from imos.skill_manager import SkillManager
+    if not yes and not click.confirm(f"Remove installed skill '{name}'?", default=False):
+        raise click.Abort()
+    try:
+        removed = SkillManager().remove(name)
+    except Exception as exc:
+        raise click.ClickException(str(exc)) from exc
+    if not removed:
+        raise click.ClickException(f"Installed skill not found: {name}")
+    click.echo(f"Removed skill {name}.")
+
+
+@cli.group(invoke_without_command=True)
+@click.pass_context
 def mcp(ctx: click.Context) -> None:
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
