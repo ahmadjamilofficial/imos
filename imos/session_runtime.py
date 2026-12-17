@@ -66,16 +66,20 @@ class IMOSSessionRuntime:
     def _record_delegate_sessions(self, parent_id: str, prompt: str, result: OrchestratorResult) -> None:
         delegate_ids: list[str] = []
         for item in result.subtask_results:
+            if not item.metadata.get("delegated"):
+                continue
+            delegate_name = str(item.metadata.get("delegate_name") or item.adapter_name)
+            child_name = f"{delegate_name}_worker"
             child = next(
                 (
                     row
                     for row in self.sessions.list()
-                    if row["parent_id"] == parent_id and row["name"] == f"{item.adapter_name}_worker"
+                    if row["parent_id"] == parent_id and row["name"] == child_name
                 ),
                 None,
             )
             if child is None:
-                created = self.sessions.spawn(parent_id, f"{item.adapter_name}_worker", profile="delegate")
+                created = self.sessions.spawn(parent_id, child_name, profile="delegate")
                 child_id = created.id
             else:
                 child_id = child["id"]
