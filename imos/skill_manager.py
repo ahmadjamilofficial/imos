@@ -21,7 +21,7 @@ MAX_FILES = 200
 MAX_TOTAL_BYTES = 10 * 1024 * 1024
 MAX_SKILL_MD_BYTES = 200 * 1024
 MAX_HANDLER_BYTES = 500 * 1024
-SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,57}$")
 
 
 def _read_json(path: Path, default: dict[str, Any]) -> dict[str, Any]:
@@ -63,7 +63,7 @@ class SkillManager:
     def _validate_name(self, name: str) -> str:
         value = str(name or "").strip().lower()
         if not SKILL_NAME_RE.fullmatch(value):
-            raise ValueError("skill name must use 1-64 lowercase letters, numbers, underscores, or hyphens")
+            raise ValueError("skill name must use 1-58 lowercase letters, numbers, underscores, or hyphens")
         return value
 
     def _validate_source(self, source_path: str | Path) -> tuple[Path, str, dict[str, Any]]:
