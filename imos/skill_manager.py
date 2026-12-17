@@ -273,6 +273,8 @@ class SkillManager:
         trusted = self._trust()
         rows = []
         for name, record in sorted(registry["skills"].items()):
+            if not isinstance(record, dict):
+                continue
             try:
                 target = self._target(name)
                 digest_matches = target.is_dir() and trusted.get(name) == directory_digest(target)
