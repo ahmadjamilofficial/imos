@@ -78,6 +78,10 @@ class SkillRegistry:
         handler_py = directory / "handler.py"
         if not skill_md.exists() or not handler_py.exists():
             return None
+        # A trusted skill directory must not smuggle executable code or
+        # metadata in through symlinks that escape the reviewed directory.
+        if not self._is_within(skill_md, directory) or not self._is_within(handler_py, directory):
+            return None
         module = self._load_handler_module(directory.name, handler_py)
         description = skill_md.read_text(encoding="utf-8").strip()
         schema = getattr(module, "TOOL_SCHEMA", {"type": "object", "properties": {}})
