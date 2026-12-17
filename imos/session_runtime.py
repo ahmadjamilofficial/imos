@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ from gateway_runtime.sessions import SessionManager
 from imos.config import IMOS_HOME
 from imos.models import OrchestratorResult
 from imos.orchestrator import IMOSOrchestrator
+from imos.task_store import TaskJournal
 
 
 class IMOSSessionRuntime:
@@ -17,6 +19,8 @@ class IMOSSessionRuntime:
         self.orchestrator = orchestrator
         self.root = self._resolve_root(root)
         self.sessions = SessionManager(self.root)
+        self.tasks = TaskJournal(self.root.parent / "tasks.sqlite3")
+        self.tasks.mark_stale_interrupted()
 
     def _resolve_root(self, root: Path | None) -> Path:
         candidate = root or (IMOS_HOME / "sessions")
@@ -59,11 +63,16 @@ class IMOSSessionRuntime:
     ) -> OrchestratorResult:
         session_id = session_id or self.ensure_session(session_name)
         merged_context = dict(context or {})
+        task_id = str(uuid.uuid4())
+        parent_task_id = str(merged_context.get("parent_task_id") or "") or None
+        self.tasks.create(task_id, session_id, prompt, parent_task_id=parent_task_id)
+        merged_context["task_id"] = task_id
         merged_context["session_id"] = session_id
         merged_context.setdefault("session_name", session_name)
         merged_context["session_history"] = self.sessions.history(session_id, limit=30)
 
         def persist_tool_summary(summary: str) -> None:
+            self.tasks.add_progress(task_id, summary)
             try:
                 self.sessions.append_message(session_id, "assistant", summary)
             except Exception:
@@ -79,11 +88,19 @@ class IMOSSessionRuntime:
             final_status = "idle" if result.metadata.get("completed", True) else "incomplete"
             self.sessions.set_status(session_id, final_status)
             self._record_delegate_sessions(session_id, prompt, result)
+            self.tasks.update(task_id, status="completed" if final_status == "idle" else "incomplete", result={
+                "completed": bool(result.metadata.get("completed", True)),
+                "steps": result.metadata.get("steps"),
+                "adapters_used": result.adapters_used,
+                "response_chars": len(result.final_response or ""),
+            })
+            result.metadata["task_id"] = task_id
             result.metadata["session"] = self.sessions.status(session_id)
             return result
         except Exception as exc:
             try:
                 self.sessions.append_message(session_id, "assistant", f"Execution stopped with an error: {exc}")
+                self.tasks.update(task_id, status="error", error=str(exc))
             finally:
                 self.sessions.set_status(session_id, "error")
             raise
@@ -113,6 +130,41 @@ class IMOSSessionRuntime:
             self.sessions.set_status(child_id, "idle" if item.success else "error")
             delegate_ids.append(child_id)
         result.metadata["delegate_sessions"] = delegate_ids
+
+    def list_tasks(self, limit: int = 50, session_id: str | None = None) -> list[dict[str, Any]]:
+        return self.tasks.list(limit=limit, session_id=session_id)
+
+    def task_status(self, task_id: str) -> dict[str, Any] | None:
+        return self.tasks.get(task_id)
+
+    async def resume_task(self, task_id: str, context: dict[str, Any] | None = None) -> OrchestratorResult:
+        task = self.tasks.get(task_id)
+        if task is None:
+            raise KeyError(f"Task not found: {task_id}")
+        if task.get("status") == "completed":
+            raise ValueError("This task is already completed.")
+        if task.get("status") == "running":
+            raise ValueError("This task is still marked as running. Check the active IMOS process before resuming.")
+        history = self.sessions.history(str(task["session_id"]), limit=100)
+        previous_request = next(
+            (str(item.get("content", "")) for item in reversed(history) if item.get("role") == "user"),
+            "",
+        )
+        progress = [str(item.get("summary", "")) for item in task.get("progress", [])]
+        resume_prompt = (
+            "Resume the interrupted IMOS task. First inspect the current environment and verify which earlier "
+            "actions actually completed. Do not blindly repeat actions. Continue toward the original objective.\n\n"
+            f"Original request from session history: {previous_request}\n\n"
+            "Previously recorded progress (summaries only; verify actual state):\n"
+            + "\n".join(f"- {item}" for item in progress[-30:])
+        )
+        session_status = self.sessions.status(str(task["session_id"]))
+        return await self.run_turn(
+            resume_prompt,
+            session_id=str(task["session_id"]),
+            session_name=str(session_status.get("name") or "default"),
+            context={**(context or {}), "parent_task_id": task_id, "resuming_task": task_id},
+        )
 
     def list_sessions(self) -> list[dict[str, str]]:
         return self.sessions.list()
