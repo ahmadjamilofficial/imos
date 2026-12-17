@@ -61,15 +61,8 @@ def test_update_revokes_trust_and_tampering_invalidates_trust(tmp_path: Path):
     manager.trust("demo")
     assert [skill.name for skill in registry.load_all()] == ["demo"]
 
-    updated_source = _write_skill(tmp_path / "demo-updated", tmp_path / "updated-imported", "2.0.0")
-    # The source directory name is the skill identity; prepare the update under the same name.
-    renamed_source = tmp_path / "demo-update"
-    updated_source.rename(renamed_source)
-    (renamed_source / "skill.json").write_text(
-        json.dumps({"name": "demo", "version": "2.0.0"}),
-        encoding="utf-8",
-    )
-    manager.update(renamed_source)
+    updated_source = _write_skill(tmp_path / "update-src" / "demo", tmp_path / "updated-imported", "2.0.0")
+    manager.update(updated_source)
 
     assert registry.load_all() == []
     assert manager.list_skills()[0]["trusted"] is False
