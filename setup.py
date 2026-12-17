@@ -1,10 +1,23 @@
+from pathlib import Path
 from setuptools import setup, find_packages
+
+ROOT = Path(__file__).parent
+SKILLS_ROOT = ROOT / "skills"
+skill_data_files = {}
+if SKILLS_ROOT.is_dir():
+    for item in SKILLS_ROOT.rglob("*"):
+        if item.is_file() and item.suffix.lower() in {".md", ".py", ".json"}:
+            relative_dir = item.parent.relative_to(SKILLS_ROOT)
+            destination = Path("share") / "connectai" / "skills" / relative_dir
+            skill_data_files.setdefault(str(destination), []).append(item.relative_to(ROOT).as_posix())
 
 setup(
     name="connectai",
     version="1.0.0",
     packages=find_packages(),
     py_modules=["ai_assistant"],
+    include_package_data=True,
+    data_files=sorted(skill_data_files.items()),
     install_requires=[
         "anthropic>=0.40.0",
         "openai>=1.30.0",
