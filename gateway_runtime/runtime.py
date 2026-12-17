@@ -671,9 +671,16 @@ class AgentRuntime:
                 "register": "POST /api/node/register {pair_code,pair_secret,node_name,platform}",
             },
             "updates": {
-                "screen": "POST /api/node/screen {node_id,screen}",
-                "camera": "POST /api/node/camera {node_id,camera}",
-                "location": "POST /api/node/location {node_id,location}",
+                "authorization": "Authorization: Bearer <node_token>",
+                "screen": "POST /api/node/screen {node_id,screen,node_token}",
+                "camera": "POST /api/node/camera {node_id,camera,node_token}",
+                "location": "POST /api/node/location {node_id,location,node_token}",
+            },
+            "security": {
+                "pairing_ttl_seconds": 300,
+                "pair_secret_storage": "sha256",
+                "node_token_storage": "sha256",
+                "updates_require_node_token": True,
             },
             "polling": {
                 "nodes": "GET /api/nodes",
