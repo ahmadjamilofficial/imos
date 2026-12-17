@@ -72,7 +72,10 @@ class IMOSSessionRuntime:
         merged_context["session_history"] = self.sessions.history(session_id, limit=30)
 
         def persist_tool_summary(summary: str) -> None:
-            self.tasks.add_progress(task_id, summary)
+            try:
+                self.tasks.add_progress(task_id, summary)
+            except Exception:
+                pass
             try:
                 self.sessions.append_message(session_id, "assistant", summary)
             except Exception:
