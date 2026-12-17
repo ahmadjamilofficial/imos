@@ -30,9 +30,13 @@ class TaskJournal:
                     updated_at TEXT NOT NULL,
                     progress_json TEXT NOT NULL DEFAULT '[]',
                     result_json TEXT,
-                    error TEXT
+                    error TEXT,
+                    cancel_requested INTEGER NOT NULL DEFAULT 0
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(tasks)").fetchall()}
+            if "cancel_requested" not in columns:
+                db.execute("ALTER TABLE tasks ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE INDEX IF NOT EXISTS idx_tasks_session ON tasks(session_id, created_at DESC)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, updated_at DESC)")
 
@@ -107,6 +111,19 @@ class TaskJournal:
             else:
                 rows = db.execute("SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
         return [self._decode(row) for row in rows]
+
+    def request_cancel(self, task_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE tasks SET cancel_requested=1, updated_at=? WHERE task_id=? AND status='running'",
+                (_now(), task_id),
+            )
+            return cursor.rowcount > 0
+
+    def is_cancel_requested(self, task_id: str) -> bool:
+        with self._connect() as db:
+            row = db.execute("SELECT cancel_requested FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+        return bool(row["cancel_requested"]) if row else False
 
     def mark_stale_interrupted(self, stale_after_minutes: int = 10) -> int:
         cutoff = (datetime.now(timezone.utc) - timedelta(minutes=stale_after_minutes)).isoformat()
