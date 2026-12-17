@@ -48,7 +48,8 @@ class AgentLoop:
     DESTRUCTIVE_SHELL = re.compile(
         r"(^|[;&|\s])(rm\s+-[rf]{1,2}|rmdir|rd\s+/s|del\s+/[fq]|remove-item|"
         r"os\.remove|shutil\.rmtree|unlink|format(?:\s|$)|wipe|shutdown|restart-computer|"
-        r"stop-process|taskkill|reg\s+(add|delete)|sc\s+delete|diskpart|bcdedit)(\s|$)",
+        r"stop-process|taskkill|reg\s+(add|delete)|sc\s+delete|diskpart|bcdedit|"
+        r"git\s+(add|commit|push|reset|clean|checkout|merge|rebase)|gh\s+release\s+create)(\s|$)",
         re.IGNORECASE,
     )
 
@@ -310,7 +311,9 @@ class AgentLoop:
         if name in {"run_shell", "stream_shell", "start_process"}:
             command = str(arguments.get("command", ""))
             if self.DESTRUCTIVE_SHELL.search(command):
-                return "the command may make destructive system changes"
+                return "the command may make destructive system or Git changes"
+            if re.search(r"(?i)(^|[;&|\s])(pip\s+install|python\s+-m\s+pip\s+install|npm\s+install|yarn\s+add|pnpm\s+add|winget\s+install|choco\s+install|scoop\s+install)(\s|$)", command):
+                return "installing software changes the local environment"
         if name == "scheduled_tasks" and str(arguments.get("action", "list")).lower() != "list":
             return "changing scheduled tasks can execute commands later"
         if name == "services" and str(arguments.get("action", "list")).lower() != "list":
