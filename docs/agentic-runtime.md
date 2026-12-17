@@ -42,3 +42,10 @@ python -m pytest -q test_gateway_runtime.py tests/test_imos_safety.py tests/test
 ```
 
 The suite covers gateway behavior, destructive-action approval, model-directed tool execution, session context, desktop tool schemas, and browser capability discovery. A passing CI run is not a substitute for a live test on the target Windows machine with a configured model key.
+
+
+## MCP integration
+
+IMOS exposes MCP over stdio for IDE clients and a basic JSON-RPC HTTP endpoint at `/mcp` when started with `--http`. The server advertises tool input schemas, negotiates supported protocol versions, handles initialization notifications, and returns JSON-RPC errors for unknown methods or invalid parameters.
+
+The MCP tool surface is intentionally narrower than the local agent loop. It does not expose external messaging or Git commits, refuses overwrites and credential-like file reads, and blocks recognized destructive shell commands. The HTTP endpoint is a basic request/response transport; stdio is the primary integration path configured for Cursor and Windsurf.
