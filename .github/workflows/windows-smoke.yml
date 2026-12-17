@@ -15,6 +15,6 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install smoke-test dependencies
-        run: python -m pip install psutil pytest
+        run: python -m pip install psutil pytest pyyaml python-dotenv
       - name: Verify Windows OS adapter
         run: python -m pytest -q tests/test_windows_adapter_smoke.py
