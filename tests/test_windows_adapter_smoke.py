@@ -8,6 +8,7 @@ import pytest
 
 from imos.adapters.os.os_control_adapter import OsControlAdapter
 from imos.agent_loop import AgentLoop
+from imos.adapters.webapps.browser_adapter import BrowserAdapter
 from imos.models import IMOSResult
 
 
@@ -78,3 +79,33 @@ def test_agentic_loop_executes_a_real_safe_windows_tool_call() -> None:
     assert result.metadata["completed"] is True
     assert result.subtask_results[0].success is True
     assert "IMOS_AGENT_LOOP_WINDOWS" in result.subtask_results[0].output["stdout"]
+
+
+
+@pytest.mark.skipif(platform.system() != "Windows", reason="Windows-specific browser smoke test")
+def test_windows_browser_adapter_launches_and_observes_a_page(tmp_path) -> None:
+    adapter = BrowserAdapter(
+        name="local_browser",
+        config={
+            "HEADLESS": "true",
+            "session_storage": str(tmp_path / "browser_state.json"),
+        },
+    )
+
+    async def run_browser():
+        await adapter.connect()
+        try:
+            await adapter.navigate(
+                "data:text/html,<html><head><title>IMOS_BROWSER_SMOKE</title></head>"
+                "<body>Browser adapter is operational.</body></html>"
+            )
+            text = await adapter.extract_text()
+            screenshot_path = tmp_path / "browser.png"
+            await adapter.screenshot(str(screenshot_path))
+            return text, screenshot_path
+        finally:
+            await adapter.disconnect()
+
+    page_text, screenshot_path = asyncio.run(run_browser())
+    assert "Browser adapter is operational." in page_text
+    assert screenshot_path.is_file()
