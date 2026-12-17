@@ -207,10 +207,20 @@ class WorkflowEngine:
             return False
         return False
 
-    def _run_steps(self, steps: List[Dict[str, Any]], context: Dict[str, Any], session_id: str) -> List[Dict[str, Any]]:
+    def _run_steps(
+        self,
+        steps: List[Dict[str, Any]],
+        context: Dict[str, Any],
+        session_id: str,
+        counter: Optional[List[int]] = None,
+    ) -> List[Dict[str, Any]]:
+        if counter is None:
+            counter = [0]
         results: List[Dict[str, Any]] = []
-        for index, step in enumerate(steps, start=1):
-            step_name = str(step.get("name", f"step_{len(results) + 1}"))
+        for step in steps:
+            counter[0] += 1
+            step_index = counter[0]
+            step_name = str(step.get("name", f"step_{step_index}"))
             rendered = self._render(step, context)
             step_type = str(rendered.get("type", "tool"))
             if step_type == "tool":
@@ -236,12 +246,12 @@ class WorkflowEngine:
             elif step_type == "condition":
                 matched = self._evaluate_condition(rendered["condition"], context)
                 selected = rendered.get("then", []) if matched else rendered.get("else", [])
-                nested = self._run_steps(selected, context, session_id)
+                nested = self._run_steps(selected, context, session_id, counter)
                 result = {"matched": matched, "steps": nested}
             else:
                 raise ValueError(f"unsupported workflow step type: {step_type}")
             context[step_name] = result
-            context[f"step_{index}"] = result
+            context[f"step_{step_index}"] = result
             results.append({"name": step_name, "type": step_type, "result": result})
         return results
 
