@@ -59,3 +59,17 @@ def test_cli_agent_receives_only_explicitly_mapped_secret_environment(monkeypatc
     assert "explicit-token" in result.output["stdout"]
     assert "not-inherited" in result.output["stdout"]
     assert "must-not-leak" not in result.output["stdout"]
+
+
+def test_windows_cmd_agent_invocation_uses_encoded_powershell_without_shell_string_interpolation() -> None:
+    import base64
+
+    command = CliAgentAdapter._powershell_command(
+        r"C:\Program Files\Claude\claude.cmd",
+        ["-p", "review this; Write-Host 'not a second command'"],
+    )
+    assert command[-2] == "-EncodedCommand"
+    script = base64.b64decode(command[-1]).decode("utf-16le")
+    assert "$exe = 'C:\\Program Files\\Claude\\claude.cmd'" in script
+    assert "review this; Write-Host ''not a second command''" in script
+    assert "& $exe @args" in script
