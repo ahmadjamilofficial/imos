@@ -126,7 +126,8 @@ def test_orchestrator_prompts_for_high_risk_task_confirmation(monkeypatch) -> No
             return True
 
         async def run(self, prompt, context=None):
-            observed["confirmed"] = context.get("confirm")
+            observed["confirmed"] = context.get("confirm", False)
+            observed["prompt_confirmed"] = context.get("_prompt_confirmed")
             return OrchestratorResult(final_response="approved and completed", metadata={"completed": True})
 
     import imos.agent_loop
@@ -151,5 +152,6 @@ def test_orchestrator_prompts_for_high_risk_task_confirmation(monkeypatch) -> No
     ))
 
     assert approvals and approvals[0][0] == "agent task"
-    assert observed["confirmed"] is True
+    assert observed["confirmed"] is False
+    assert observed["prompt_confirmed"] is True
     assert result.final_response == "approved and completed"
