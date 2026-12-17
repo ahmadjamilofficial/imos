@@ -45,10 +45,18 @@ def save_mcp_server(config: dict[str, Any]) -> dict[str, Any]:
     safe = dict(config)
     safe.update({"name": name, "transport": transport, "enabled": bool(config.get("enabled", True))})
     # Credentials are referenced by environment-variable name, never stored as values.
-    for secret_field in ("headers", "env"):
+    if "headers" in safe:
+        raise ValueError("Store HTTP credentials through headers_env variable references, never literal headers.")
+    for secret_field in ("env", "headers_env"):
         values = safe.get(secret_field)
         if isinstance(values, dict):
-            safe[secret_field] = {str(k): str(v) for k, v in values.items()}
+            normalized = {}
+            for key, env_name in values.items():
+                reference = str(env_name).strip()
+                if not re.fullmatch(r"[A-Z_][A-Z0-9_]{0,127}", reference):
+                    raise ValueError(f"{secret_field} values must be environment-variable names, not secret values.")
+                normalized[str(key)] = reference
+            safe[secret_field] = normalized
     rows = [row for row in load_mcp_servers() if row.get("name") != name]
     rows.append(safe)
     MCP_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
