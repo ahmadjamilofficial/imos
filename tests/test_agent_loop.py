@@ -454,7 +454,7 @@ def test_model_connection_management_requires_approval_and_never_accepts_api_key
         lambda **kwargs: saved.update(kwargs) or {"name": kwargs["name"], "api_key_env": "IMOS_MODEL_PRIMARY_API_KEY"},
     )
     loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
-    args = {"action": "add", "name": "primary", "provider": "openai", "model": "gpt-4o"}
+    args = {"action": "add", "name": "primary", "provider": "openai", "model": "gpt-4o", "set_default": True}
     denied = asyncio.run(loop._execute_tool("__integration__", "model_connection", args, {}, {}))
     assert denied.success is False
     assert "Approval required" in str(denied.error)
@@ -464,6 +464,8 @@ def test_model_connection_management_requires_approval_and_never_accepts_api_key
     assert allowed.success is True
     assert saved["api_key"] == ""
     assert saved["api_key_env"] == ""
+    assert saved["set_default"] is False
+    assert allowed.output["default_set"] is False
 
 
 def test_agent_loop_offers_natural_language_mcp_management() -> None:
