@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,18 @@ class IMOSSessionRuntime:
     def ensure_session(self, name: str = "default", profile: str = "imos") -> str:
         for row in self.sessions.list():
             if row["name"] == name:
+                if row.get("status") == "running":
+                    try:
+                        updated = datetime.fromisoformat(row.get("updated_at", ""))
+                        if datetime.now(timezone.utc) - updated > timedelta(minutes=10):
+                            self.sessions.set_status(row["id"], "interrupted")
+                            self.sessions.append_message(
+                                row["id"],
+                                "assistant",
+                                "[IMOS] A previous run appears to have been interrupted. Recheck the current state before continuing.",
+                            )
+                    except (TypeError, ValueError):
+                        pass
                 return row["id"]
         return self.sessions.create(name=name, profile=profile).id
 
