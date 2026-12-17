@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
 import os
 import threading
@@ -44,6 +46,7 @@ class AuthState:
     user_id: str = ""
     email: str = ""
     token: str = ""
+    token_hash: str = ""
     updated_at: float = 0.0
 
 
@@ -73,24 +76,34 @@ class ClerkAuthManager:
             return AuthState()
         try:
             payload = json.loads(self.state_path.read_text(encoding="utf-8"))
+            legacy_token = str(payload.get("token", ""))
+            token_hash = str(payload.get("token_hash", ""))
+            if not token_hash and legacy_token:
+                # Migrate legacy plaintext session tokens in memory; the next
+                # save writes only the one-way digest.
+                token_hash = hashlib.sha256(legacy_token.encode("utf-8")).hexdigest()
             return AuthState(
                 signed_in=bool(payload.get("signed_in", False)),
                 local_session_id=str(payload.get("local_session_id", "")),
                 user_id=str(payload.get("user_id", "")),
                 email=str(payload.get("email", "")),
-                token=str(payload.get("token", "")),
+                token="",
+                token_hash=token_hash,
                 updated_at=float(payload.get("updated_at", 0.0)),
             )
         except Exception:
             return AuthState()
 
     def save_state(self, state: AuthState):
+        token_hash = state.token_hash or (
+            hashlib.sha256(state.token.encode("utf-8")).hexdigest() if state.token else ""
+        )
         payload = {
             "signed_in": state.signed_in,
             "local_session_id": state.local_session_id,
             "user_id": state.user_id,
             "email": state.email,
-            "token": state.token,
+            "token_hash": token_hash,
             "updated_at": state.updated_at or time.time(),
         }
         self.state_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -173,9 +186,10 @@ class ClerkAuthManager:
         if value.lower().startswith("bearer "):
             value = value.split(" ", 1)[1].strip()
         state = self.load_state()
-        if state.token and value == state.token:
+        supplied_hash = hashlib.sha256(value.encode("utf-8")).hexdigest()
+        if state.token_hash and hmac.compare_digest(supplied_hash, state.token_hash):
             return True
-        if self.webhook_bearer_token and value == self.webhook_bearer_token:
+        if self.webhook_bearer_token and hmac.compare_digest(value, self.webhook_bearer_token):
             return True
         return False
 
