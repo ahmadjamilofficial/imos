@@ -69,15 +69,27 @@ class AnthropicAdapter(AsyncModelAdapter):
         response = await self._retry(self.client.messages.create, **payload)
         usage = getattr(response, "usage", None)
         text_parts = [block.text for block in response.content if getattr(block, "type", "") == "text"]
+        tool_calls = [
+            {
+                "id": str(getattr(block, "id", "") or ""),
+                "name": str(getattr(block, "name", "") or ""),
+                "arguments": getattr(block, "input", {}) or {},
+            }
+            for block in response.content
+            if getattr(block, "type", "") == "tool_use"
+        ]
         return {
             "output": "".join(text_parts),
             "metadata": self._usage(
                 prompt_tokens=int(getattr(usage, "input_tokens", 0)),
                 completion_tokens=int(getattr(usage, "output_tokens", 0)),
-            ),
+            ) | {"tool_calls": tool_calls},
         }
 
     def _build_messages(self, task) -> list[dict[str, Any]]:
+        history = task.context.get("messages")
+        if isinstance(history, list) and history:
+            return [dict(item) for item in history if isinstance(item, dict) and item.get("role") != "system"]
         images = self._images(task)
         if not images:
             return [{"role": "user", "content": task.prompt}]
