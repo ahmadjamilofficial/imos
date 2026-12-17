@@ -25,3 +25,9 @@ Startup entries are created only in user-level startup locations and can be remo
 ## Audit and recovery
 
 IMOS records compact execution summaries and task states. It avoids storing raw tool outputs in task progress. User memories, session history and task records are separate stores with separate deletion controls.
+
+## Authentication and skill trust
+
+Clerk session callbacks are accepted only after the JWT signature, issuer, and standard time claims have been verified against the configured Clerk JWKS endpoint. A failed verification must fail closed; a browser redirect or non-empty token is not proof of identity. If JWKS verification is unavailable, sign-in must be retried rather than downgraded to an unverified local session.
+
+Python skill handlers execute inside the IMOS process and therefore have the process user's privileges. Bundled skills are trusted by default. Skills discovered in workspace, personal, managed, or extra directories are not imported unless the embedding application explicitly passes those directories through `SkillRegistry(trusted_dirs=...)`. Only trust skill directories whose code has been reviewed.
