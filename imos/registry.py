@@ -149,6 +149,7 @@ class AdapterRegistry:
         root = Path(__file__).resolve().parent / "adapters"
         sections = {
             "models": "model",
+            "agents": "agent",
             "ides": "ide",
             "messaging": "messaging",
             "meetings": "meeting",
