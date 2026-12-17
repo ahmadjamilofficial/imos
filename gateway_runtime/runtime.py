@@ -41,7 +41,7 @@ class ToolExecutionResult:
 
 
 class AgentRuntime:
-    def __init__(self, config: GatewayConfig, ai_model: Optional[Any] = None):
+    def __init__(self, config: GatewayConfig, ai_model: Optional[Any] = None, skill_registry: Optional[SkillRegistry] = None):
         self.config = config
         self.service_state: Dict[str, Dict[str, Any]] = {
             "gateway": {"running": False, "host": config.host, "port": config.port},
@@ -54,7 +54,7 @@ class AgentRuntime:
         self.sessions = SessionManager(self.workspace.sessions_dir)
         self.memory = MemoryStore(self.workspace.memory_dir)
         self.catalog = ToolCatalog()
-        self.skill_registry = SkillRegistry(self.workspace.root)
+        self.skill_registry = skill_registry or SkillRegistry(self.workspace.root)
         self.skill_load_errors = []
         self.skill_handlers = {}
         for loaded_skill in self.skill_registry.load_all():
