@@ -105,3 +105,51 @@ def test_orchestrator_honors_requested_model_adapter(monkeypatch) -> None:
     asyncio.run(orchestrator.run("Inspect the project.", context={"target_adapters": ["secondary"]}))
 
     assert selected["model"] is secondary
+
+
+
+def test_orchestrator_prompts_for_high_risk_task_confirmation(monkeypatch) -> None:
+    model = type("Model", (), {"name": "primary", "provider_name": "openai", "config": {}})()
+
+    class Registry:
+        def get_by_type(self, adapter_type: str):
+            return [model] if adapter_type == "model" else []
+
+    observed = {}
+
+    class ApprovalLoop:
+        def __init__(self, registry, selected_model):
+            observed["model"] = selected_model
+
+        @property
+        def supported(self):
+            return True
+
+        async def run(self, prompt, context=None):
+            observed["confirmed"] = context.get("confirm")
+            return OrchestratorResult(final_response="approved and completed", metadata={"completed": True})
+
+    import imos.agent_loop
+    monkeypatch.setattr(imos.agent_loop, "AgentLoop", ApprovalLoop)
+
+    orchestrator = object.__new__(IMOSOrchestrator)
+    orchestrator.registry = Registry()
+    orchestrator.synthesis_adapter = model
+    orchestrator.settings = {}
+    orchestrator.audit = FakeAudit()
+    orchestrator.context_manager = FakeContext()
+    orchestrator.router = ForbiddenLegacyRouter()
+    approvals = []
+
+    def approve(capability, reason, arguments):
+        approvals.append((capability, reason))
+        return True
+
+    result = asyncio.run(orchestrator.run(
+        "Delete the old temporary file.",
+        context={"_request_confirmation": approve},
+    ))
+
+    assert approvals and approvals[0][0] == "agent task"
+    assert observed["confirmed"] is True
+    assert result.final_response == "approved and completed"
