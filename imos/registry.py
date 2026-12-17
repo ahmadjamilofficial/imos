@@ -125,6 +125,7 @@ class AdapterRegistry:
             return "imos.adapters.models.generic_model_adapter"
         mapping = {
             "model": f"imos.adapters.models.{normalized}_adapter",
+            "agent": "imos.adapters.agents.cli_agent_adapter",
             "ide": f"imos.adapters.ides.{normalized}_adapter",
             "messaging": f"imos.adapters.messaging.{normalized}_adapter",
             "meeting": f"imos.adapters.meetings.{normalized}_adapter",
@@ -140,6 +141,8 @@ class AdapterRegistry:
     def _default_class_name(self, normalized: str) -> str:
         if normalized == "openai_compatible":
             return "GenericModelAdapter"
+        if normalized == "generic_cli":
+            return "CliAgentAdapter"
         return "".join(part.capitalize() for part in normalized.split("_")) + "Adapter"
 
     def available_catalog(self) -> list[dict[str, str]]:
