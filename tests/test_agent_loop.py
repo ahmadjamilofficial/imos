@@ -307,7 +307,7 @@ class FakeMCPManager:
                 "name": "list_items",
                 "description": "List workspace items.",
                 "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
-                "annotations": None,
+                "annotations": type("Annotations", (), {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False})(),
             }
         }
         self.called = []
@@ -357,3 +357,20 @@ def test_agent_loop_stops_before_model_call_when_cancel_requested() -> None:
     assert result.metadata["cancelled"] is True
     assert result.metadata["completed"] is False
     assert model.calls == 0
+
+
+def test_agent_loop_requires_approval_for_unannotated_mcp_tools() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    manager = FakeMCPManager()
+    manager.tools["mcp__workspace__list_items"]["annotations"] = None
+    loop.mcp_manager = manager
+    result = asyncio.run(loop._execute_tool(
+        "__mcp__:workspace",
+        "list_items",
+        {},
+        {},
+        {},
+    ))
+    assert result.success is False
+    assert "Approval required" in str(result.error)
+    assert manager.called == []
