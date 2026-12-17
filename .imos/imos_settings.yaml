@@ -1,9 +1,0 @@
-settings:
-  default_model: auto
-  parallel_execution: true
-  max_concurrent_tasks: 10
-  result_synthesis_model: anthropic
-  log_level: info
-  dashboard_port: 8765
-  enable_payments: false
-  enable_os_control: true

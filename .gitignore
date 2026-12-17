@@ -83,3 +83,13 @@ patch_dashboard.py
 dashboard_gen.py
 build_dashboard.py
 write_new_dashboard.py
+
+# ── Additional local runtime and private state ─────────────────────────────
+.imos/
+.openclaw/workspace/auth/
+.openclaw/workspace/memory/
+.openclaw/workspace/sessions/
+.tmp_manual_core_layers/
+.tmp_memory/
+.tmp_sessions/
+.connectai/memory/
