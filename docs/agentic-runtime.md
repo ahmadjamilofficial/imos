@@ -35,7 +35,7 @@ Presets include OpenAI, Anthropic, Groq, OpenRouter, DeepSeek, Mistral, Together
 
 API keys are stored in the operating-system credential store when available. For headless systems, set the generated environment variable (for example `IMOS_MODEL_PRIMARY_API_KEY`) and pass its name using `--api-key-env`. Secret values are not written into IMOS connection YAML. Installations without an accessible keychain should use environment variables. A successful configuration is not proof of connectivity; run `imos model test NAME` to verify the endpoint and credentials.
 
-## Approval boundaries
+## Persistent startup automation\n\nThe OS tool surface and CLI can create, list, and remove user-level startup entries. The implementation uses the Windows Startup folder, macOS LaunchAgents, or Linux XDG autostart; no administrator-level service is silently installed. Startup changes require explicit approval in the agent loop and an interactive confirmation in the CLI. See [startup automation](startup-automation.md).\n\n## Approval boundaries
 
 The model cannot approve its own actions. In the interactive CLI, high-impact requests and sensitive tool calls trigger a separate `click.confirm` prompt; non-interactive callers must supply an explicit trusted approval context. Examples include deleting files, terminating processes, changing registry/environment settings, power management, destructive shell commands, overwriting existing files, reading credential-like files, reading clipboard/environment/registry values, consequential desktop clicks/Enter presses, browser form submission, file upload, and replaying browser actions.
 
