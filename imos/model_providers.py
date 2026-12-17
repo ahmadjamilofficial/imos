@@ -4,7 +4,7 @@ import os
 import re
 from typing import Any
 
-from imos.config import list_configured_adapters, save_adapter_config
+from imos.config import list_configured_adapters, load_connections_config, save_adapter_config
 
 PROVIDER_PRESETS: dict[str, dict[str, str]] = {
     "openai": {"label": "OpenAI", "adapter": "openai", "model": "gpt-4o", "base_url": ""},
