@@ -11,3 +11,4 @@ eventlet
 fastapi
 uvicorn
 aiohttp>=3.9.0
+keyring>=25.0.0
