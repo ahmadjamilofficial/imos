@@ -57,17 +57,34 @@ class OpenAIAdapter(AsyncModelAdapter):
             return {"output": "".join(chunks), "metadata": self._usage()}
         response = await self._retry(self.client.chat.completions.create, **payload)
         usage = getattr(response, "usage", None)
+        message = response.choices[0].message if response.choices else None
+        tool_calls = []
+        for call in getattr(message, "tool_calls", None) or []:
+            function = getattr(call, "function", None)
+            if function is None:
+                continue
+            tool_calls.append({
+                "id": str(getattr(call, "id", "") or ""),
+                "name": str(getattr(function, "name", "") or ""),
+                "arguments": str(getattr(function, "arguments", "{}") or "{}"),
+            })
         return {
-            "output": response.choices[0].message.content if response.choices else "",
+            "output": getattr(message, "content", "") if message else "",
             "metadata": self._usage(
                 prompt_tokens=int(getattr(usage, "prompt_tokens", 0)),
                 completion_tokens=int(getattr(usage, "completion_tokens", 0)),
                 total_tokens=int(getattr(usage, "total_tokens", 0)),
-            ),
+            ) | {"tool_calls": tool_calls},
         }
 
     def _build_messages(self, task) -> list[dict[str, Any]]:
         system_prompt = self._system_prompt(task)
+        history = task.context.get("messages")
+        if isinstance(history, list) and history:
+            messages = [dict(item) for item in history if isinstance(item, dict)]
+            if system_prompt and not any(item.get("role") == "system" for item in messages):
+                messages.insert(0, {"role": "system", "content": system_prompt})
+            return messages
         images = self._images(task)
         messages: list[dict[str, Any]] = []
         if system_prompt:
