@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import json
 import re
 import sys
@@ -295,11 +296,24 @@ class IMOSMCPServer:
 def install_mcp_configs() -> list[str]:
     cursor_path = Path.home() / ".cursor" / "mcp.json"
     windsurf_path = Path.home() / ".codeium" / "windsurf" / "mcp_config.json"
-    payload = {"imos": {"command": "python", "args": ["-m", "imos.mcp_server"]}}
+    server_entry = {"command": sys.executable, "args": ["-m", "imos.mcp_server"]}
     written = []
     for path in [cursor_path, windsurf_path]:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        except (OSError, json.JSONDecodeError):
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        servers = payload.get("mcpServers")
+        if not isinstance(servers, dict):
+            servers = {}
+        servers["imos"] = server_entry
+        payload["mcpServers"] = servers
+        temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        temporary.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        temporary.replace(path)
         written.append(str(path))
     return written
 
