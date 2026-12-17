@@ -1,43 +1,85 @@
+# IMOS
 
-## IMOS
+**Intelligent Machine Operating System** — a persistent, model-directed desktop and development agent. IMOS connects a tool-calling model to local files, shell commands, process inspection, desktop controls, and a Playwright-managed browser through one approval-aware runtime.
 
-**Intelligent Machine Operating System** — unifies AI models, IDEs, terminals, browser automation, apps, and local machine execution into one persistent runtime.
+The model chooses its next action from the user's goal and the results of previous actions. IMOS does not promise that every model or provider supports tool calling: use a supported tool-calling model adapter for the full agent loop.
 
-Stop losing context across ChatGPT, Claude, Cursor, browsers, and automation workflows. IMOS provides a visible coordination layer with shared memory, routing, permissions, auditability, and execution control across your entire workflow stack.
+## Requirements
 
-Run `imos` for the CLI operator, open the dashboard at http://127.0.0.1:7070, and see [IMOS_README.md](IMOS_README.md) for architecture, adapters, MCP, and setup. Read [the agentic runtime guide](docs/agentic-runtime.md) for the dynamic tool loop, supported model providers, and approval boundaries.
+- Python 3.11
+- Windows, macOS, or Linux (desktop-control features depend on the OS and active display session)
+- An API key for a supported tool-calling model provider
+- Chromium for browser automation
 
-## Setup
+## Install from source
 
-1. `pip install -r requirements.txt`
-2. `playwright install chromium`
-3. Create `~/.openclaw/config.json` using the config example below.
-
-## Config example
-
-```json
-{
-  "model": {
-    "provider": "anthropic",
-    "model": "claude-opus-4-5",
-    "api_key": "sk-ant-..."
-  },
-  "tokens": {
-    "vercel": "vercel-token",
-    "netlify": "netlify-token",
-    "github": "github-token"
-  }
-}
+```bash
+git clone https://github.com/ahmadjamilofficial/imos.git
+cd imos
+python -m pip install -e .
+python -m playwright install chromium
 ```
 
-## Usage
+On Linux, Playwright may also require its system browser libraries. See the [Playwright installation guide](https://playwright.dev/python/docs/browsers#install-system-dependencies).
 
-Run `imos` or `connect` for the unified persistent agentic REPL. Use `imos chat --session <name>` to open a named session. The older assistant code remains in the repository but is not used by the standard launchers.
+## First run
 
-## Example goals
+Start the setup wizard:
 
-1. Build a landing page for an AI startup and save it in the current workspace.
-2. Research the latest authentication patterns for SaaS apps and summarize them in a markdown file.
-3. Create a FastAPI backend with a health check endpoint and test it locally.
-4. Deploy the current frontend project to Vercel and report the deployment URL.
-5. Open a browser, navigate to a site, and capture a screenshot.
+```bash
+imos init
+```
+
+Or add a model adapter directly. This prompts for the API key with hidden input; avoid putting secrets directly in command-line arguments:
+
+```bash
+imos adapters add model openai --provider openai --model gpt-4o
+imos adapters test openai
+```
+
+You can also inspect supported connectors and configured adapters:
+
+```bash
+imos connect
+imos adapters list
+imos models
+imos self-test
+```
+
+Start an interactive session:
+
+```bash
+imos
+```
+
+Or run a single goal and keep its named session:
+
+```bash
+imos run "Create a small FastAPI app with a health endpoint and test it" --session my-project
+imos chat --session my-project
+```
+
+Enable specialist model analysis when additional model adapters are configured:
+
+```bash
+imos chat --session my-project --beast
+```
+
+## Browser and desktop behavior
+
+The browser adapter launches its own Playwright-managed Chromium instance. It runs headless by default; set `HEADLESS=false` in the browser adapter configuration to display the browser window. It does not attach to an already-open Chrome or Edge profile.
+
+Desktop input and screenshots require an interactive local desktop session and the relevant OS permissions. GitHub Actions can test the adapter and orchestration code, but cannot certify interaction with your physical desktop.
+
+## Safety and permissions
+
+The model cannot approve its own consequential actions. IMOS asks for separate user approval for sensitive operations such as deleting or overwriting files, destructive shell commands, reading credential-like files, submitting browser forms, uploads, and consequential desktop input. Keep these checks enabled.
+
+Do not commit API keys, browser state, session data, or local runtime files. Store credentials only in local configuration or environment variables and rotate any credential that may have been exposed.
+
+## Documentation
+
+- [Agentic runtime, supported providers, approvals, MCP, and session recovery](docs/agentic-runtime.md)
+- [Architecture and integration notes](IMOS_README.md)
+- [CI workflow](.github/workflows/ci.yml)
+- [Windows smoke workflow](.github/workflows/windows-smoke.yml)
