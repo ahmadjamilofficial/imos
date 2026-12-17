@@ -93,6 +93,24 @@ class IMOSOrchestrator:
                 await self._fan_out_notifications(agent_result.final_response)
             return agent_result
 
+        if not context.get("allow_legacy_router"):
+            provider = getattr(selected_model, "provider_name", "none") if selected_model else "none"
+            reason = "no_model" if selected_model is None else "unsupported_tool_calling_provider"
+            message = (
+                "IMOS needs a configured tool-calling model adapter for the dynamic agent runtime. "
+                f"Current provider: {provider}. Configure OpenAI, Groq, Anthropic, or a supported OpenAI-compatible adapter. "
+                "The fixed-plan legacy router was not used."
+            )
+            self.audit.append("imos_agent_unavailable", message, {"provider": provider, "reason": reason})
+            self.context_manager.add_entry(user_prompt, [], persisted_context)
+            return OrchestratorResult(
+                final_response=message,
+                subtask_results=[],
+                duration_ms=int((time.perf_counter() - started) * 1000),
+                adapters_used=[selected_model.name] if selected_model else [],
+                metadata={"completed": False, "reason": reason},
+            )
+
         routed_groups = await self.router.decompose(user_prompt, context=persisted_context)
         ordered_tasks = [task for group in routed_groups for task in group.subtasks]
         results: list[IMOSResult] = []
