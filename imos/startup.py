@@ -50,7 +50,10 @@ class StartupManager:
         arguments = [str(item) for item in (args or [])]
         if url and urlparse(url).scheme not in {"http", "https"}:
             raise ValueError("Startup browser URLs must use http or https.")
-        working_dir = str(Path(cwd or Path.cwd()).expanduser().resolve())
+        working_path = Path(cwd or Path.cwd()).expanduser().resolve()
+        if not working_path.is_dir():
+            raise ValueError(f"Startup working directory does not exist: {working_path}")
+        working_dir = str(working_path)
         wait_seconds = max(0, min(int(wait_seconds), 300))
         paths["launcher"].parent.mkdir(parents=True, exist_ok=True)
         paths["script"].parent.mkdir(parents=True, exist_ok=True)
