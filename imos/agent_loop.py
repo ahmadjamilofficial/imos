@@ -64,8 +64,7 @@ class AgentLoop:
             self.os_adapter is not None
             and getattr(self.model_adapter, "provider_name", "") in {
                 "openai", "groq", "anthropic", "openai_compatible",
-                "deepseek", "openrouter", "huggingface", "mistral", "cohere",
-                "grok", "nvidia", "together", "alibaba", "azure",
+                "deepseek", "openrouter", "mistral", "grok", "lmstudio",
             }
         )
 
