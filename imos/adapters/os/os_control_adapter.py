@@ -54,6 +54,7 @@ class OsControlAdapter(BaseOSAdapter):
                 "keyboard_mouse",
                 "audio_control",
                 "power_management",
+                "startup_automation",
             ],
         )
 
@@ -266,6 +267,35 @@ class OsControlAdapter(BaseOSAdapter):
         self._check_policy("delete_env", confirm)
         os.environ.pop(key, None)
         return {"deleted": key}
+
+    async def startup_automation(
+        self,
+        action: str = "list",
+        name: str | None = None,
+        command: str | None = None,
+        args: list[str] | None = None,
+        cwd: str | None = None,
+        url: str | None = None,
+        wait_seconds: int = 60,
+        confirm: bool = False,
+    ) -> Any:
+        """List, create, or remove a reversible per-user application startup entry."""
+        from imos.startup import StartupManager
+        manager = StartupManager()
+        normalized = str(action or "list").lower()
+        if normalized == "list":
+            return {"entries": manager.list()}
+        if not confirm:
+            raise PermissionError("Startup automation changes require explicit confirmation.")
+        if not name:
+            raise ValueError("A startup automation name is required.")
+        if normalized in {"create", "add"}:
+            if not command:
+                raise ValueError("A startup command is required.")
+            return manager.create(name, command, args=args, cwd=cwd, url=url, wait_seconds=wait_seconds)
+        if normalized in {"remove", "delete"}:
+            return {"name": name, "removed": manager.remove(name)}
+        raise ValueError("action must be list, create, or remove")
 
     async def system_info(self) -> Any:
         disk_root = "C:\\" if platform.system() == "Windows" else "/"
