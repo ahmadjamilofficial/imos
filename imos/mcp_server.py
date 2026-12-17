@@ -22,7 +22,8 @@ SUPPORTED_PROTOCOL_VERSIONS = {MCP_PROTOCOL_VERSION, "2025-03-26", "2024-11-05"}
 DESTRUCTIVE_SHELL = re.compile(
     r"(^|[;&|\s])(rm\s+-[rf]{1,2}|rmdir|rd\s+/s|del\s+/[fq]|remove-item|"
     r"os\.remove|shutil\.rmtree|unlink|format(?:\s|$)|wipe|shutdown|restart-computer|"
-    r"stop-process|taskkill|reg\s+(add|delete)|sc\s+delete|diskpart|bcdedit)(\s|$)",
+    r"stop-process|taskkill|reg\s+(add|delete)|sc\s+delete|diskpart|bcdedit|"
+    r"git\s+(add|commit|push|reset|clean|checkout|merge|rebase)|gh\s+release\s+create)(\s|$)",
     re.IGNORECASE,
 )
 
@@ -151,7 +152,9 @@ class IMOSMCPServer:
         if name == "imos_run_shell":
             command = str(arguments["command"])
             if DESTRUCTIVE_SHELL.search(command):
-                return self._tool_result("This MCP endpoint cannot approve destructive shell commands. The command was not executed.", True)
+                return self._tool_result("This MCP endpoint cannot approve destructive or Git write commands. The command was not executed.", True)
+            if re.search(r"(?i)(^|[;&|\s])(pip\s+install|python\s+-m\s+pip\s+install|npm\s+install|yarn\s+add|pnpm\s+add|winget\s+install|choco\s+install|scoop\s+install)(\s|$)", command):
+                return self._tool_result("Software installation is disabled through this MCP endpoint. The command was not executed.", True)
             timeout = max(1, min(int(arguments.get("timeout", 60)), 300))
             process = await asyncio.create_subprocess_shell(
                 command,
