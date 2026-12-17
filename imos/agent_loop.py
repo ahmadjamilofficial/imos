@@ -503,10 +503,6 @@ class AgentLoop:
                     "available_next_turn": True,
                 },
             )
-        configured = next(
-            (row for row in self.registry.get_all() if row.name == name and row.adapter_type == "model"),
-            None,
-        )
         if action == "use":
             rows = model_connection_status()
             if not any(row.get("name") == name for row in rows):
