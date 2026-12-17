@@ -51,10 +51,11 @@ class FakeBrowserAdapter:
 
 
 class FakeRegistry:
-    def __init__(self, adapter, browser=None, models=None) -> None:
+    def __init__(self, adapter, browser=None, models=None, agents=None) -> None:
         self.adapter = adapter
         self.browser = browser
         self.models = list(models or [])
+        self.agents = list(agents or [])
 
     def get(self, name: str):
         if name == "local_os":
@@ -68,6 +69,8 @@ class FakeRegistry:
             return [self.adapter]
         if adapter_type == "model":
             return self.models
+        if adapter_type == "agent":
+            return self.agents
         return []
 
 
@@ -374,3 +377,40 @@ def test_agent_loop_requires_approval_for_unannotated_mcp_tools() -> None:
     assert result.success is False
     assert "Approval required" in str(result.error)
     assert manager.called == []
+
+
+class FakeExternalAgent:
+    name = "claude_code"
+    adapter_type = "agent"
+    capabilities = ["delegate_prompt"]
+
+    def __init__(self, trusted=False):
+        self.config = {"trusted": trusted}
+        self.called = []
+
+    async def send(self, task):
+        self.called.append(task.metadata["prompt"])
+        return IMOSResult(task.task_id, self.name, True, output={"stdout": "Agent completed the test task.", "returncode": 0})
+
+
+def test_agent_loop_offers_configured_external_agent_delegation() -> None:
+    external = FakeExternalAgent(trusted=True)
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter(), agents=[external]), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "imos_delegate_agent" for item in schemas)
+    assert mapping["imos_delegate_agent"] == ("__agent__", "delegate_agent")
+
+
+def test_external_agent_delegation_requires_approval_unless_trusted() -> None:
+    external = FakeExternalAgent(trusted=False)
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter(), agents=[external]), FakeModel("imos_echo", {"value": "safe"}))
+    denied = asyncio.run(loop._execute_tool("__agent__", "delegate_agent", {"agent": "claude_code", "task": "Review the UI."}, {}, {}))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert external.called == []
+
+    trusted = FakeExternalAgent(trusted=True)
+    trusted_loop = AgentLoop(FakeRegistry(FakeOSAdapter(), agents=[trusted]), FakeModel("imos_echo", {"value": "safe"}))
+    allowed = asyncio.run(trusted_loop._execute_tool("__agent__", "delegate_agent", {"agent": "claude_code", "task": "Review the UI."}, {}, {}))
+    assert allowed.success is True
+    assert trusted.called == ["Review the UI."]
