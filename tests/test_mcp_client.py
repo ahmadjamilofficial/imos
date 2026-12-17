@@ -90,3 +90,21 @@ server.run(transport="stdio")
             assert manager.prompts["test_server"][0]["name"] == "summarize"
 
     asyncio.run(exercise())
+
+
+def test_mcp_config_rejects_literal_secrets_in_env_references(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(mcp_client, "MCP_CONFIG_PATH", tmp_path / "mcp.yaml")
+    with pytest.raises(ValueError, match="environment-variable names"):
+        mcp_client.save_mcp_server({
+            "name": "bad",
+            "transport": "stdio",
+            "command": "python",
+            "env": {"API_TOKEN": "this-is-a-literal-secret"},
+        })
+    with pytest.raises(ValueError, match="literal headers"):
+        mcp_client.save_mcp_server({
+            "name": "bad-http",
+            "transport": "http",
+            "url": "https://example.test/mcp",
+            "headers": {"Authorization": "Bearer secret"},
+        })
