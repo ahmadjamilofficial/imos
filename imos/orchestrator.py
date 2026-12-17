@@ -7,7 +7,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-from autonomous_agent import PolicyEngine
 from connectai.ops import AuditLogger
 
 from imos.config import merged_settings
@@ -23,7 +22,6 @@ class IMOSOrchestrator:
         self.registry = registry or AdapterRegistry()
         self.settings = merged_settings()
         self.audit = self._build_audit_logger()
-        self.policy = PolicyEngine()
         self.context_manager = IMOSContextManager()
         synthesis_name = self.settings.get("result_synthesis_model")
         self.synthesis_adapter = self.registry.get(synthesis_name) if synthesis_name and synthesis_name != "auto" else None
