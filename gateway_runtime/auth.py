@@ -43,6 +43,7 @@ clerk_domain_from_publishable_key = _auth_domain_from_key
 class AuthState:
     signed_in: bool = False
     local_session_id: str = ""
+    local_session_hash: str = ""
     user_id: str = ""
     email: str = ""
     token: str = ""
@@ -82,9 +83,13 @@ class ClerkAuthManager:
                 # Migrate legacy plaintext session tokens in memory; the next
                 # save writes only the one-way digest.
                 token_hash = hashlib.sha256(legacy_token.encode("utf-8")).hexdigest()
+            local_session_hash = str(payload.get("local_session_hash", ""))
+            # Do not reuse legacy Clerk session IDs as cookies: they are
+            # identifiers, not high-entropy bearer credentials.
             return AuthState(
                 signed_in=bool(payload.get("signed_in", False)),
-                local_session_id=str(payload.get("local_session_id", "")),
+                local_session_id="",
+                local_session_hash=local_session_hash,
                 user_id=str(payload.get("user_id", "")),
                 email=str(payload.get("email", "")),
                 token="",
@@ -98,9 +103,13 @@ class ClerkAuthManager:
         token_hash = state.token_hash or (
             hashlib.sha256(state.token.encode("utf-8")).hexdigest() if state.token else ""
         )
+        local_session_hash = state.local_session_hash or (
+            hashlib.sha256(state.local_session_id.encode("utf-8")).hexdigest()
+            if state.local_session_id else ""
+        )
         payload = {
             "signed_in": state.signed_in,
-            "local_session_id": state.local_session_id,
+            "local_session_hash": local_session_hash,
             "user_id": state.user_id,
             "email": state.email,
             "token_hash": token_hash,
@@ -119,7 +128,7 @@ class ClerkAuthManager:
 
     def is_signed_in(self) -> bool:
         state = self.load_state()
-        return bool(state.signed_in and state.local_session_id)
+        return bool(state.signed_in and (state.local_session_hash or state.token_hash))
 
     def current_user(self) -> Dict[str, Any]:
         state = self.load_state()
@@ -151,14 +160,18 @@ class ClerkAuthManager:
         user_id = str(claims.get("sub") or "")
         if not user_id:
             raise ValueError("verified session token is missing the subject claim")
-        session_id = str(claims.get("sid") or user_id)
+        # A Clerk sid is an identifier, not a local bearer credential.
+        # Generate a separate high-entropy cookie token and persist only its hash.
+        local_session_id = secrets.token_urlsafe(32)
+        local_session_hash = hashlib.sha256(local_session_id.encode("utf-8")).hexdigest()
         # Never trust an email copied from browser request JSON; only a claim
         # inside the verified Clerk JWT may populate the local identity.
         email = str(claims.get("email") or "")
 
         state = AuthState(
             signed_in=True,
-            local_session_id=session_id,
+            local_session_id=local_session_id,
+            local_session_hash=local_session_hash,
             user_id=user_id,
             email=email,
             token=token,
@@ -179,28 +192,40 @@ class ClerkAuthManager:
         if not session:
             return False
         state = self.load_state()
+        supplied_hash = hashlib.sha256(session.value.encode("utf-8")).hexdigest()
         return bool(
             state.signed_in
-            and state.local_session_id
-            and hmac.compare_digest(session.value, state.local_session_id)
+            and state.local_session_hash
+            and hmac.compare_digest(supplied_hash, state.local_session_hash)
         )
 
-    def validate_bearer(self, auth_header: str) -> bool:
-        if not auth_header:
-            return False
-        value = str(auth_header).strip()
+    @staticmethod
+    def _bearer_value(auth_header: str) -> str:
+        value = str(auth_header or "").strip()
         if value.lower().startswith("bearer "):
-            value = value.split(" ", 1)[1].strip()
+            return value.split(" ", 1)[1].strip()
+        return value
+
+    def validate_session_bearer(self, auth_header: str) -> bool:
+        value = self._bearer_value(auth_header)
+        if not value:
+            return False
         state = self.load_state()
         supplied_hash = hashlib.sha256(value.encode("utf-8")).hexdigest()
-        if state.token_hash and hmac.compare_digest(supplied_hash, state.token_hash):
+        return bool(state.token_hash and hmac.compare_digest(supplied_hash, state.token_hash))
+
+    def validate_bearer(self, auth_header: str) -> bool:
+        value = self._bearer_value(auth_header)
+        if not value:
+            return False
+        if self.validate_session_bearer(value):
             return True
-        if self.webhook_bearer_token and hmac.compare_digest(value, self.webhook_bearer_token):
-            return True
-        return False
+        return bool(self.webhook_bearer_token and hmac.compare_digest(value, self.webhook_bearer_token))
 
     def request_authenticated(self, headers: Dict[str, Any]) -> bool:
-        return self.validate_cookie(headers.get("Cookie", "")) or self.validate_bearer(headers.get("Authorization", ""))
+        # Webhook credentials are intentionally not accepted for interactive
+        # gateway sessions or WebSocket control access.
+        return self.validate_cookie(headers.get("Cookie", "")) or self.validate_session_bearer(headers.get("Authorization", ""))
 
     def render_signin_html(self, post_path: str, next_path: str = "/") -> str:
         if not self.publishable_key:
