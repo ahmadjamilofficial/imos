@@ -73,6 +73,7 @@ def test_browser_adapter_attaches_without_closing_existing_browser(monkeypatch) 
         tabs = await adapter.list_tabs()
         assert tabs["attached_to_existing_browser"] is True
         assert tabs["tabs"][0]["title"] == "Existing tab"
+        assert tabs["tabs"][0]["selected_by_imos"] is True
         await adapter.disconnect()
         assert browser.closed is False
         assert context.closed is False
