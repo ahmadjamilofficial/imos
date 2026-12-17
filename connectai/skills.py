@@ -58,9 +58,10 @@ class SkillRegistry:
         self.workspace_root = Path(workspace_root).resolve()
         # Never infer trust from the process working directory. Bundled code
         # must live beside the installed IMOS package or be passed explicitly.
-        self.bundled_root = Path(bundled_root).resolve() if bundled_root else (
-            Path(__file__).resolve().parents[1] / "skills"
-        )
+        package_skills = Path(__file__).resolve().parents[1] / "skills"
+        if not package_skills.is_dir():
+            package_skills = Path(sys.prefix) / "share" / "connectai" / "skills"
+        self.bundled_root = Path(bundled_root).resolve() if bundled_root else package_skills.resolve()
         self.extra_dirs = [Path(item).resolve() for item in (extra_dirs or [])]
         configured_managed_root = managed_root or os.environ.get("IMOS_SKILLS_DIR")
         self.managed_root = Path(configured_managed_root).expanduser().resolve() if configured_managed_root else (Path.home() / ".connectai" / "skills")
