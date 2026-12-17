@@ -82,6 +82,8 @@ class SkillManager:
             raise ValueError("skill source must contain SKILL.md and handler.py")
         if skill_md.stat().st_size > MAX_SKILL_MD_BYTES:
             raise ValueError("SKILL.md exceeds the 200 KiB limit")
+        if not skill_md.read_text(encoding="utf-8").strip():
+            raise ValueError("SKILL.md must contain a non-empty description")
         if handler.stat().st_size > MAX_HANDLER_BYTES:
             raise ValueError("handler.py exceeds the 500 KiB limit")
         ast.parse(handler.read_text(encoding="utf-8"), filename=str(handler))
