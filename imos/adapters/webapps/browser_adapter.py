@@ -46,14 +46,19 @@ class BrowserAdapter(BaseWebAdapter):
         self.cdp_url = str((config or {}).get("cdp_url") or (config or {}).get("CDP_URL") or "").strip()
         self._attached_to_existing_browser = False
 
+    @staticmethod
+    def _validate_cdp_endpoint(endpoint: str) -> str:
+        parsed = urlparse(endpoint)
+        if parsed.scheme not in {"http", "https"} or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+            raise ValueError("CDP attachment is restricted to a loopback browser debugging endpoint.")
+        return endpoint
+
     async def connect(self) -> bool:
         from playwright.async_api import async_playwright
 
         self.playwright = await async_playwright().start()
         if self.cdp_url:
-            parsed = urlparse(self.cdp_url)
-            if parsed.scheme not in {"http", "https"} or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
-                raise ValueError("CDP attachment is restricted to a loopback browser debugging endpoint.")
+            self._validate_cdp_endpoint(self.cdp_url)
             if self.browser_type != "chromium":
                 raise ValueError("Existing-session attachment is supported only for Chromium-based browsers.")
             self.browser = await self.playwright.chromium.connect_over_cdp(self.cdp_url)
