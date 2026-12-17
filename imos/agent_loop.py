@@ -409,7 +409,7 @@ class AgentLoop:
         system_prompt = AGENT_SYSTEM_PROMPT
         if context.get("beast_mode"):
             system_prompt += (
-                "\\n\\nBroader multi-model mode is enabled. For substantial work, consult each useful configured "
+                "\n\nBroader multi-model mode is enabled. For substantial work, consult each useful configured "
                 "alternate model through delegate_task for independent analysis before finalizing. Delegates are "
                 "analysis-only; you remain responsible for checking their claims and performing the actual work."
             )
