@@ -67,7 +67,7 @@ class IMOSOrchestrator:
                     "completed": agent_result.metadata.get("completed", False),
                 },
             )
-            self.context_manager.add_entry(user_prompt, [asdict(result) for result in agent_result.subtask_results], persisted_context)
+            self.context_manager.add_entry(user_prompt, self._safe_result_records(agent_result.subtask_results), persisted_context)
             if self.settings.get("auto_notify"):
                 await self._fan_out_notifications(agent_result.final_response)
             return agent_result
@@ -98,7 +98,7 @@ class IMOSOrchestrator:
 
         final_response = await self.synthesizer.synthesize_results(results)
         self.audit.append("imos_result", final_response, {"adapters": sorted({item.adapter_name for item in results})})
-        self.context_manager.add_entry(user_prompt, [asdict(result) for result in results], persisted_context)
+        self.context_manager.add_entry(user_prompt, self._safe_result_records(results), persisted_context)
         if self.settings.get("auto_notify"):
             await self._fan_out_notifications(final_response)
         return OrchestratorResult(
@@ -120,6 +120,47 @@ class IMOSOrchestrator:
         merged_context["dependency_results"] = {key: value.output for key, value in completed.items()}
         task.context = merged_context
         return await adapter.send(task)
+
+    def _safe_result_records(self, results: list[IMOSResult]) -> list[dict[str, Any]]:
+        records: list[dict[str, Any]] = []
+        for item in results:
+            output = item.output
+            summary: dict[str, Any] | None
+            if isinstance(output, dict):
+                allowed = ("path", "url", "title", "returncode", "status", "pid", "port", "exists", "count")
+                summary = {key: output[key] for key in allowed if key in output}
+                if "stdout" in output:
+                    summary["stdout_chars"] = len(str(output["stdout"]))
+                if "stderr" in output:
+                    summary["stderr_chars"] = len(str(output["stderr"]))
+            elif isinstance(output, str):
+                summary = {"text_chars": len(output)}
+            elif output is None:
+                summary = None
+            else:
+                summary = {"type": type(output).__name__}
+            error = item.error
+            if error:
+                error = re.sub(
+                    r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*[^\s,;]+",
+                    r"\1=[REDACTED]",
+                    str(error),
+                )[:300]
+            metadata = {
+                key: item.metadata[key]
+                for key in ("delegated", "delegate_name")
+                if key in item.metadata
+            }
+            records.append({
+                "task_id": item.task_id,
+                "adapter_name": item.adapter_name,
+                "success": item.success,
+                "duration_ms": item.duration_ms,
+                "output_summary": summary,
+                "error": error,
+                "metadata": metadata,
+            })
+        return records
 
     def _is_high_risk(self, prompt: str) -> bool:
         lowered = prompt.lower()
