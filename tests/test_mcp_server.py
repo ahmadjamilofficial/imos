@@ -48,9 +48,10 @@ def test_mcp_unknown_method_returns_json_rpc_error() -> None:
 
 def test_mcp_refuses_destructive_shell_without_execution() -> None:
     server = _server_without_network_discovery()
-    result = asyncio.run(server.tools_call("imos_run_shell", {"command": "rm -rf ./important"}))
-    assert result["isError"] is True
-    assert "not executed" in result["content"][0]["text"]
+    for command in ("rm -rf ./important", "git push origin main", "npm install"):
+        result = asyncio.run(server.tools_call("imos_run_shell", {"command": command}))
+        assert result["isError"] is True
+        assert "not executed" in result["content"][0]["text"]
 
 
 def test_mcp_refuses_overwrite_of_existing_workspace_file(tmp_path: Path, monkeypatch) -> None:
