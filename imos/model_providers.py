@@ -79,7 +79,9 @@ def add_model_connection(
     endpoint = base_url.strip() or preset["base_url"]
     if adapter == "openai_compatible" and not endpoint:
         raise ValueError("A base URL is required for this OpenAI-compatible provider.")
-    env_name = api_key_env.strip() or _secret_name(name)
+    env_name = (api_key_env.strip().upper() if api_key_env.strip() else _secret_name(name))
+    if not re.fullmatch(r"[A-Z_][A-Z0-9_]{0,127}", env_name):
+        raise ValueError("API key references must be environment-variable names, not secret values.")
     if api_key:
         store_model_secret(name, api_key)
     config: dict[str, Any] = {
