@@ -85,3 +85,12 @@ def test_mcp_rejects_invalid_json_rpc_envelopes() -> None:
     server = IMOSMCPServer()
     result = asyncio.run(server._dispatch({"jsonrpc": "1.0", "id": 9, "method": "tools/list"}))
     assert result["error"]["code"] == -32600
+
+
+
+def test_mcp_refuses_to_create_credential_files(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    server = _server_without_network_discovery()
+    result = asyncio.run(server.tools_call("imos_write_file", {"path": ".env", "content": "API_KEY=example"}))
+    assert result["isError"] is True
+    assert not (tmp_path / ".env").exists()
