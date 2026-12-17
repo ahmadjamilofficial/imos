@@ -109,6 +109,10 @@ def add_model_connection(
 
 def model_connection_status() -> list[dict[str, Any]]:
     rows = []
+    try:
+        default_name = load_connections_config().get("settings", {}).get("default_model")
+    except Exception:
+        default_name = None
     for item in list_configured_adapters():
         if item.get("adapter_type") != "model":
             continue
@@ -126,5 +130,6 @@ def model_connection_status() -> list[dict[str, Any]]:
             "model": item.get("model"),
             "base_url": item.get("base_url") or None,
             "credential_configured": has_secret or item.get("provider") == "openai_compatible" and item.get("api_key") == "local",
+            "default": item.get("name") == default_name,
         })
     return rows
