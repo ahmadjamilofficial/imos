@@ -707,7 +707,7 @@ class AgentLoop:
 
     async def _manage_model_connection(self, arguments: dict[str, Any], context: dict[str, Any]) -> IMOSResult:
         from imos.config import load_connections_config, remove_adapter_config, save_settings
-        from imos.model_providers import add_model_connection, model_connection_status
+        from imos.model_providers import add_model_connection, model_connection_status, resolve_model_secret
         action = str(arguments.get("action") or "list").lower()
         name = str(arguments.get("name") or "").strip()
         if action == "list":
@@ -747,7 +747,7 @@ class AgentLoop:
             except (ValueError, RuntimeError) as exc:
                 return IMOSResult(str(uuid.uuid4()), "model_manager", False, error=str(exc))
             env_name = str(saved.get("api_key_env") or "")
-            credential_ready = local_provider or bool(env_name and __import__("os").environ.get(env_name))
+            credential_ready = local_provider or bool(resolve_model_secret(saved))
             if requested_default and credential_ready:
                 settings = load_connections_config().get("settings", {})
                 settings["default_model"] = name
