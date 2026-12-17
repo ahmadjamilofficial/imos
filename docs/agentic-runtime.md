@@ -59,3 +59,8 @@ The default `imos` command, the `connect` and `connectai` console aliases, and `
 ## Specialist delegation
 
 When a second model adapter is configured, the primary agent may delegate a focused analysis or review to that model. Delegates are analysis-only: they receive a bounded task and cannot call local tools, modify files, or claim to have executed actions. Their findings return to the primary agent, and the session runtime records a child session only for actual delegated model work—not for ordinary shell, file, or browser tool calls.
+
+
+## Session continuity and recovery
+
+IMOS passes recent user/assistant history into each agent turn. During execution it records compact, redacted progress summaries rather than full tool outputs, so a later turn can see which actions succeeded or failed without persisting arbitrary file contents or command output. If a session remains marked as running for more than ten minutes, reopening it marks it interrupted and adds a note to recheck the live state before continuing. Reopening a named session with `imos chat --session <name>` lets the agent continue from that recorded context; it must inspect current state instead of blindly replaying prior side effects.
