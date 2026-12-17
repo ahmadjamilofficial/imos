@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
@@ -26,6 +27,7 @@ class SessionManager:
         self.root = root
         self.root.mkdir(parents=True, exist_ok=True)
         self.index_path = self.root / "index.json"
+        self._lock = threading.RLock()
 
     def _session_path(self, session_id: str) -> Path:
         return self.root / f"{session_id}.json"
@@ -38,15 +40,27 @@ class SessionManager:
         except Exception:
             return []
 
+    def _atomic_write(self, path: Path, content: str) -> None:
+        temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            temporary.write_text(content, encoding="utf-8")
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
     def _save_index(self, items: List[str]):
-        self.index_path.write_text(json.dumps(items, indent=2), encoding="utf-8")
+        self._atomic_write(self.index_path, json.dumps(items, indent=2))
 
     def _write(self, session: Session):
-        self._session_path(session.id).write_text(json.dumps(asdict(session), indent=2), encoding="utf-8")
-        index = self._load_index()
-        if session.id not in index:
-            index.append(session.id)
-            self._save_index(index)
+        with self._lock:
+            self._atomic_write(
+                self._session_path(session.id),
+                json.dumps(asdict(session), indent=2),
+            )
+            index = self._load_index()
+            if session.id not in index:
+                index.append(session.id)
+                self._save_index(index)
 
     def create(self, name: str = "default", profile: str = "coding", parent_id: str = "", target: str = "") -> Session:
         now = datetime.now().isoformat()
