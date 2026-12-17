@@ -50,6 +50,7 @@ class IMOSOrchestrator:
         }
         memory_retriever = getattr(self.context_manager, "retrieve_memories", None)
         relevant_memories = memory_retriever(user_prompt) if callable(memory_retriever) else []
+        context["_memory_manager"] = self.context_manager
         if relevant_memories:
             context["user_memories"] = relevant_memories
         self.audit.append("imos_prompt", user_prompt, {"context": persisted_context})
