@@ -30,6 +30,14 @@ jobs:
         run: python -m compileall -q imos gateway_runtime core
       - name: Verify CLI entrypoint
         run: python -m imos.cli --help
+      - name: Verify new runtime management commands
+        run: |
+          imos mcp --help
+          imos model --help
+          imos browser --help
+          imos agents --help
+          imos tasks --help
+          imos automation startup --help
       - name: Build distributable wheel
         run: python -m pip wheel . --no-deps --wheel-dir dist
       - name: Install built wheel and verify installed CLI
