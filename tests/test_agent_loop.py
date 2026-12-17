@@ -514,3 +514,27 @@ def test_agent_loop_exposes_and_reads_mcp_resources_and_prompts() -> None:
     assert resource.output["contents"][0]["text"] == "resource contents"
     assert prompt.success is True
     assert prompt.output["messages"][0]["content"] == "prompt contents"
+
+
+def test_agent_loop_offers_conversational_external_agent_setup() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "imos_manage_external_agent" for item in schemas)
+    assert mapping["imos_manage_external_agent"] == ("__integration__", "external_agent")
+
+
+def test_conversational_external_agent_setup_is_approved_and_not_trusted_by_default(tmp_path, monkeypatch) -> None:
+    saved = {}
+    monkeypatch.setattr("imos.config.save_adapter_config", lambda name, config: saved.update(config))
+    monkeypatch.setattr("imos.config.list_configured_adapters", lambda: [])
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    args = {"action": "add", "name": "reviewer", "command": "claude", "args": ["-p"], "workspace": str(tmp_path)}
+    denied = asyncio.run(loop._execute_tool("__integration__", "external_agent", args, {}, {}))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert saved == {}
+
+    allowed = asyncio.run(loop._execute_tool("__integration__", "external_agent", args, {"confirm": True}, {}))
+    assert allowed.success is True
+    assert saved["trusted"] is False
+    assert saved["adapter_type"] == "agent"
