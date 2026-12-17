@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import inspect
 import json
@@ -511,8 +512,20 @@ class AgentLoop:
                     messages.append({"role": entry["role"], "content": content})
         messages.append({"role": "user", "content": prompt})
         results: list[IMOSResult] = []
+        max_steps = max(1, min(int(context.get("max_agent_steps", self.MAX_STEPS)), 64))
+        model_timeout = max(5.0, min(float(context.get("model_timeout_seconds", 180)), 900.0))
+        tool_timeout = max(5.0, min(float(context.get("tool_timeout_seconds", 180)), 900.0))
+        cancel_requested = context.get("_cancel_requested")
 
-        for step in range(self.MAX_STEPS):
+        for step in range(max_steps):
+            if callable(cancel_requested) and cancel_requested():
+                return OrchestratorResult(
+                    final_response="The task was cancelled. Completed actions remain recorded; inspect the current state before resuming.",
+                    subtask_results=results,
+                    duration_ms=sum(item.duration_ms for item in results),
+                    adapters_used=sorted({self.model_adapter.name, *(item.adapter_name for item in results)}),
+                    metadata={"completed": False, "cancelled": True, "steps": step},
+                )
             task = IMOSTask(
                 task_id=str(uuid.uuid4()),
                 prompt=prompt,
@@ -526,7 +539,16 @@ class AgentLoop:
                     "temperature": 0.2,
                 },
             )
-            response = await self.model_adapter.send(task)
+            try:
+                response = await asyncio.wait_for(self.model_adapter.send(task), timeout=model_timeout)
+            except asyncio.TimeoutError:
+                return OrchestratorResult(
+                    final_response=f"The model request timed out after {model_timeout:g} seconds. The task is incomplete.",
+                    subtask_results=results,
+                    duration_ms=sum(item.duration_ms for item in results),
+                    adapters_used=sorted({self.model_adapter.name, *(item.adapter_name for item in results)}),
+                    metadata={"completed": False, "reason": "model_timeout", "failed_step": step + 1},
+                )
             if not response.success:
                 return OrchestratorResult(
                     final_response=f"I couldn't continue because the model request failed: {response.error}",
@@ -574,6 +596,14 @@ class AgentLoop:
                 messages.append({"role": "assistant", "content": output or None, "tool_calls": openai_calls})
 
             for call in calls:
+                if callable(cancel_requested) and cancel_requested():
+                    return OrchestratorResult(
+                        final_response="The task was cancelled. Completed actions remain recorded; inspect the current state before resuming.",
+                        subtask_results=results,
+                        duration_ms=sum(item.duration_ms for item in results),
+                        adapters_used=sorted({self.model_adapter.name, *(item.adapter_name for item in results)}),
+                        metadata={"completed": False, "cancelled": True, "steps": step + 1},
+                    )
                 call_name = str(call["name"])
                 mapped = tool_map.get(call_name)
                 if mapped:
@@ -583,7 +613,10 @@ class AgentLoop:
                     capability = call_name.removeprefix("imos_")
                 try:
                     arguments = self._parse_arguments(call.get("arguments", {}))
-                    result = await self._execute_tool(adapter_name, capability, arguments, context, tool_map)
+                    result = await asyncio.wait_for(
+                        self._execute_tool(adapter_name, capability, arguments, context, tool_map),
+                        timeout=tool_timeout,
+                    )
                 except Exception as exc:
                     result = IMOSResult(
                         task_id=str(uuid.uuid4()),
@@ -631,9 +664,9 @@ class AgentLoop:
                 messages.append({"role": "user", "content": tool_results})
 
         return OrchestratorResult(
-            final_response=f"I reached the {self.MAX_STEPS}-step execution limit. The work completed so far is available in the execution results; I have not marked the overall goal complete.",
+            final_response=f"I reached the {max_steps}-step execution limit. The work completed so far is available in the execution results; I have not marked the overall goal complete.",
             subtask_results=results,
             duration_ms=sum(item.duration_ms for item in results),
             adapters_used=sorted({self.model_adapter.name, *(item.adapter_name for item in results)}),
-            metadata={"completed": False, "step_limit": self.MAX_STEPS},
+            metadata={"completed": False, "step_limit": max_steps},
         )
