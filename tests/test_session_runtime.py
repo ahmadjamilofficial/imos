@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 
 from imos.session_runtime import IMOSSessionRuntime
@@ -50,3 +51,25 @@ def test_session_runtime_records_real_model_delegations(tmp_path) -> None:
     assert child.parent_id == parent_id
     assert child.name == "reviewer-model_worker"
     assert child.messages[-1]["content"] == "{'analysis': 'Review complete.'}"
+
+
+
+class InterruptedOrchestrator:
+    async def run(self, prompt: str, context: dict):
+        context["_on_tool_result"]("[IMOS action] write_file succeeded (path=app.py)")
+        return SimpleNamespace(
+            final_response="Execution reached its step limit; continue from the recorded progress.",
+            metadata={"completed": False},
+            subtask_results=[],
+        )
+
+
+def test_session_runtime_persists_progress_and_marks_incomplete_turn(tmp_path) -> None:
+    runtime = IMOSSessionRuntime(orchestrator=InterruptedOrchestrator(), root=tmp_path)
+    result = asyncio.run(runtime.run_turn("Build a dashboard.", session_name="resume-test"))
+    session_id = result.metadata["session"]["id"]
+
+    assert result.metadata["session"]["status"] == "incomplete"
+    history = runtime.history(session_id)
+    assert any("IMOS action" in row["content"] for row in history)
+    assert history[-1]["content"] == result.final_response
