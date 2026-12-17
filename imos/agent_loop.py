@@ -180,6 +180,38 @@ class AgentLoop:
                 })
             tool_map["imos_delegate_agent"] = ("__agent__", "delegate_agent")
 
+        mcp_management_schema = {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "add", "remove"]},
+                "name": {"type": "string"},
+                "transport": {"type": "string", "enum": ["stdio", "http"]},
+                "command": {"type": "string", "description": "Executable for a local stdio MCP server."},
+                "args": {"type": "array", "items": {"type": "string"}},
+                "url": {"type": "string", "description": "Streamable HTTP MCP endpoint."},
+                "cwd": {"type": "string"},
+                "env": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Child environment name to existing environment-variable name mappings."},
+                "headers_env": {"type": "object", "additionalProperties": {"type": "string"}, "description": "HTTP header name to existing environment-variable name mappings."},
+            },
+            "required": ["action"],
+        }
+        if anthropic:
+            schemas.append({
+                "name": "imos_manage_mcp_server",
+                "description": "List or configure MCP servers. Adding or removing a server persists settings and requires user approval; adding a stdio server runs its configured executable in future turns. Credentials must be environment-variable references, never literal secrets.",
+                "input_schema": mcp_management_schema,
+            })
+        else:
+            schemas.append({
+                "type": "function",
+                "function": {
+                    "name": "imos_manage_mcp_server",
+                    "description": "List or configure MCP servers. Adding or removing a server persists settings and requires user approval; adding a stdio server runs its configured executable in future turns. Credentials must be environment-variable references, never literal secrets.",
+                    "parameters": mcp_management_schema,
+                },
+            })
+        tool_map["imos_manage_mcp_server"] = ("__integration__", "mcp_server")
+
         model_management_schema = {
             "type": "object",
             "properties": {
@@ -452,6 +484,54 @@ class AgentLoop:
             metadata={"delegated": True, "delegate_name": delegate.name, "delegated_task": task_text},
         )
 
+    async def _manage_mcp_server(self, arguments: dict[str, Any], context: dict[str, Any]) -> IMOSResult:
+        from imos.mcp_client import load_mcp_servers, remove_mcp_server, save_mcp_server
+        action = str(arguments.get("action") or "list").lower()
+        if action == "list":
+            return IMOSResult(str(uuid.uuid4()), "mcp_manager", True, output={"servers": load_mcp_servers()})
+        if action not in {"add", "remove"}:
+            return IMOSResult(str(uuid.uuid4()), "mcp_manager", False, error="Action must be list, add, or remove.")
+        approved = bool(context.get("confirm"))
+        if not approved:
+            callback = context.get("_request_confirmation")
+            if callable(callback):
+                approval = callback(
+                    "manage_mcp_server",
+                    "persistently configure an external MCP server; stdio servers execute a local command in future turns",
+                    {key: value for key, value in arguments.items() if key not in {"api_key", "secret"}},
+                )
+                if inspect.isawaitable(approval):
+                    approval = await approval
+                approved = bool(approval)
+        if not approved:
+            return IMOSResult(str(uuid.uuid4()), "mcp_manager", False, error="Approval required before changing MCP server settings. No changes were made.")
+        name = str(arguments.get("name") or "").strip()
+        if not name:
+            return IMOSResult(str(uuid.uuid4()), "mcp_manager", False, error="An MCP server name is required.")
+        if action == "remove":
+            removed = remove_mcp_server(name)
+            return IMOSResult(str(uuid.uuid4()), "mcp_manager", removed, output={"removed": name} if removed else None, error=None if removed else f"MCP server not found: {name}")
+        config = {
+            "name": name,
+            "transport": str(arguments.get("transport") or "stdio"),
+            "command": str(arguments.get("command") or ""),
+            "args": [str(item) for item in arguments.get("args", [])],
+            "url": str(arguments.get("url") or ""),
+            "cwd": str(arguments.get("cwd") or ""),
+            "env": dict(arguments.get("env") or {}),
+            "headers_env": dict(arguments.get("headers_env") or {}),
+        }
+        try:
+            saved = save_mcp_server(config)
+        except (ValueError, RuntimeError) as exc:
+            return IMOSResult(str(uuid.uuid4()), "mcp_manager", False, error=str(exc))
+        return IMOSResult(
+            str(uuid.uuid4()),
+            "mcp_manager",
+            True,
+            output={"server": saved, "available_next_turn": True, "credentials_are_environment_references_only": True},
+        )
+
     async def _manage_model_connection(self, arguments: dict[str, Any], context: dict[str, Any]) -> IMOSResult:
         from imos.config import load_connections_config, remove_adapter_config, save_settings
         from imos.model_providers import add_model_connection, model_connection_status
@@ -579,6 +659,8 @@ class AgentLoop:
         context: dict[str, Any],
         tool_map: dict[str, tuple[str, str]],
     ) -> IMOSResult:
+        if adapter_name == "__integration__" and capability == "mcp_server":
+            return await self._manage_mcp_server(arguments, context)
         if adapter_name == "__integration__" and capability == "model_connection":
             return await self._manage_model_connection(arguments, context)
         if adapter_name == "__agent__" and capability == "delegate_task":
