@@ -88,35 +88,36 @@ class AgentLoop:
             return {"type": "number"}
         return {"type": "string"}
 
-    def _tool_schemas(self) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    def _tool_schemas(self) -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:
         assert self.os_adapter is not None
         anthropic = getattr(self.model_adapter, "provider_name", "") == "anthropic"
         schemas: list[dict[str, Any]] = []
-        tool_map: dict[str, str] = {}
+        tool_map: dict[str, tuple[str, str]] = {}
         for adapter in self.tool_adapters:
             for capability in adapter.capabilities:
                 method = getattr(adapter, capability, None)
                 if not callable(method) or capability.startswith("_") or capability in {"execute_javascript", "cookies"}:
                     continue
-            signature = inspect.signature(method)
-            try:
-                type_hints = get_type_hints(method)
-            except Exception:
-                type_hints = {}
-            properties: dict[str, Any] = {}
-            required: list[str] = []
-            for parameter in signature.parameters.values():
-                if parameter.name in {"confirm"} or parameter.kind in {
-                    inspect.Parameter.VAR_POSITIONAL,
-                    inspect.Parameter.VAR_KEYWORD,
-                }:
-                    continue
-                properties[parameter.name] = self._schema_for_type(type_hints.get(parameter.name, parameter.annotation))
-                if parameter.default is inspect.Signature.empty:
-                    required.append(parameter.name)
-            description = inspect.getdoc(method) or f"Use the local computer capability {capability}."
-                adapter_prefix = "local_os" if adapter is self.os_adapter else "browser"
-                name = f"imos_{capability}" if adapter is self.os_adapter else f"imos_{adapter_prefix}_{capability}"
+                signature = inspect.signature(method)
+                try:
+                    type_hints = get_type_hints(method)
+                except Exception:
+                    type_hints = {}
+                properties: dict[str, Any] = {}
+                required: list[str] = []
+                for parameter in signature.parameters.values():
+                    if parameter.name == "confirm" or parameter.kind in {
+                        inspect.Parameter.VAR_POSITIONAL,
+                        inspect.Parameter.VAR_KEYWORD,
+                    }:
+                        continue
+                    properties[parameter.name] = self._schema_for_type(
+                        type_hints.get(parameter.name, parameter.annotation)
+                    )
+                    if parameter.default is inspect.Signature.empty:
+                        required.append(parameter.name)
+                description = inspect.getdoc(method) or f"Use the computer capability {capability}."
+                name = f"imos_{capability}" if adapter is self.os_adapter else f"imos_browser_{capability}"
                 input_schema = {"type": "object", "properties": properties, "required": required}
                 if anthropic:
                     schemas.append({"name": name, "description": description, "input_schema": input_schema})
