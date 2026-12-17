@@ -69,7 +69,7 @@ class IMOSContextManager:
         if len(normalized) > 120 or len(content) > 4000:
             raise ValueError("Memory key or value exceeds the allowed length.")
         sensitive_key = re.search(r"(?i)(password|api[_-]?key|secret|credential|access[_-]?token|private[_-]?key)", normalized)
-        sensitive_value = re.search(r"(?i)(bearer\\s+[a-z0-9._-]{12,}|api[_-]?key\\s*[:=]|password\\s*[:=]|secret\\s*[:=]|token\\s*[:=])", content)
+        sensitive_value = re.search(r"(?i)(bearer\s+[a-z0-9._-]{12,}|api[_-]?key\s*[:=]|password\s*[:=]|secret\s*[:=]|token\s*[:=])", content)
         if sensitive_key or sensitive_value:
             raise ValueError("Credentials and authentication secrets must not be stored as memories.")
         item = {"value": content, "updated_at": datetime.now(timezone.utc).isoformat()}
