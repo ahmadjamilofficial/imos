@@ -242,6 +242,23 @@ def _launch_legacy_shell() -> None:
             raise
         _interactive_shell("default")
 
+def _request_action_approval(capability: str, reason: str, arguments: dict[str, Any]) -> bool:
+    click.echo(f"\nIMOS approval request: {capability}")
+    click.echo(f"Reason: {reason}")
+    task = arguments.get("prompt")
+    if task:
+        click.echo(f"Task: {str(task)[:320]}")
+    else:
+        details = {
+            key: arguments[key]
+            for key in ("path", "action", "x", "y", "pid", "name")
+            if key in arguments
+        }
+        if details:
+            click.echo(f"Target: {json.dumps(details, ensure_ascii=False)}")
+    return click.confirm("Allow this action?", default=False)
+
+
 def _interactive_shell(session_name: str, beast_mode: bool = False) -> None:
     async def _run() -> None:
         runtime = await _build_runtime()
@@ -252,7 +269,7 @@ def _interactive_shell(session_name: str, beast_mode: bool = False) -> None:
             prompt = click.prompt("imos", prompt_suffix="> ", type=str)
             if prompt.strip().lower() in {"exit", "quit"}:
                 break
-            result = await runtime.run_turn(prompt, session_id=session_id, session_name=session_name, context={"beast_mode": beast_mode})
+            result = await runtime.run_turn(prompt, session_id=session_id, session_name=session_name, context={"beast_mode": beast_mode, "_request_confirmation": _request_action_approval})
             click.echo(result.final_response)
 
     asyncio.run(_run())
@@ -337,6 +354,7 @@ def run(prompt: str, adapters: str, session_name: str, beast_mode: bool) -> None
         context = {
             "target_adapters": [item.strip() for item in adapters.split(",") if item.strip()],
             "beast_mode": beast_mode,
+            "_request_confirmation": _request_action_approval,
         }
         result = await runtime.run_turn(prompt, session_name=session_name, context=context)
         click.echo(result.final_response)
