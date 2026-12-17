@@ -845,6 +845,87 @@ def mcp_install() -> None:
     click.echo(json.dumps(install_mcp_configs(), indent=2))
 
 
+@mcp.command("add")
+@click.argument("name")
+@click.option("--transport", type=click.Choice(["stdio", "http"]), default="stdio", show_default=True)
+@click.option("--command", "command_name", default=None, help="Executable for a stdio server.")
+@click.option("--arg", "args", multiple=True, help="Argument for a stdio server; repeat as needed.")
+@click.option("--url", default=None, help="URL for a Streamable HTTP MCP server.")
+@click.option("--cwd", default=None, help="Working directory for a stdio server.")
+@click.option("--env", "env_refs", multiple=True, help="Pass NAME=ENV_VAR to map a child-process variable to an existing environment variable.")
+@click.option("--header-env", "header_refs", multiple=True, help="Pass HEADER=ENV_VAR for HTTP authentication without storing the secret.")
+def mcp_add(name: str, transport: str, command_name: str | None, args: tuple[str, ...], url: str | None, cwd: str | None, env_refs: tuple[str, ...], header_refs: tuple[str, ...]) -> None:
+    from imos.mcp_client import save_mcp_server
+    def parse_refs(values: tuple[str, ...]) -> dict[str, str]:
+        output = {}
+        for value in values:
+            if "=" not in value:
+                raise click.ClickException("Environment mappings must use NAME=ENV_VAR.")
+            key, env_name = value.split("=", 1)
+            if not key.strip() or not env_name.strip():
+                raise click.ClickException("Environment mappings must contain both names.")
+            output[key.strip()] = env_name.strip()
+        return output
+    config = {"name": name, "transport": transport, "command": command_name, "args": list(args), "url": url, "cwd": cwd, "env": parse_refs(env_refs), "headers_env": parse_refs(header_refs)}
+    try:
+        saved = save_mcp_server(config)
+    except (ValueError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(saved, indent=2))
+
+
+@mcp.command("list")
+def mcp_list() -> None:
+    from imos.mcp_client import load_mcp_servers
+    rows = []
+    for item in load_mcp_servers():
+        rows.append({key: value for key, value in item.items() if key not in {"env", "headers", "headers_env"}} | {
+            "credential_env_refs": sorted(set((item.get("env") or {}).values()) | set((item.get("headers_env") or {}).values()))
+        })
+    click.echo(json.dumps(rows, indent=2))
+
+
+@mcp.command("remove")
+@click.argument("name")
+def mcp_remove(name: str) -> None:
+    from imos.mcp_client import remove_mcp_server
+    if not remove_mcp_server(name):
+        raise click.ClickException(f"MCP server not found: {name}")
+    click.echo(f"Removed MCP server configuration: {name}")
+
+
+@mcp.command("test")
+@click.argument("name")
+def mcp_test(name: str) -> None:
+    from imos.mcp_client import MCPClientManager, load_mcp_servers
+    config = next((row for row in load_mcp_servers() if row.get("name") == name), None)
+    if config is None:
+        raise click.ClickException(f"MCP server not found: {name}")
+    async def _test():
+        async with MCPClientManager(configs=[config]) as manager:
+            status = next((row for row in manager.list_status() if row["name"] == name), {"name": name, "connected": False, "error": "No status returned"})
+            click.echo(json.dumps(status, indent=2))
+            if not status.get("connected"):
+                raise click.ClickException(f"MCP connection failed: {status.get('error', 'unknown error')}")
+    asyncio.run(_test())
+
+
+@mcp.command("tools")
+@click.argument("name", required=False)
+def mcp_tools(name: str | None) -> None:
+    from imos.mcp_client import MCPClientManager, load_mcp_servers
+    configs = [row for row in load_mcp_servers() if not name or row.get("name") == name]
+    async def _list():
+        async with MCPClientManager(configs=configs) as manager:
+            click.echo(json.dumps([
+                {"server": item["server"], "name": item["name"], "description": item["description"], "input_schema": item["input_schema"]}
+                for item in manager.tools.values()
+            ], indent=2))
+            if name and not any(row.get("name") == name and row.get("connected") for row in manager.list_status()):
+                raise click.ClickException(f"No tools discovered; check the connection for {name}.")
+    asyncio.run(_list())
+
+
 @cli.command()
 def login() -> None:
     from imos import auth
