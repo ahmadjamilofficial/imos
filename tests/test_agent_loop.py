@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import asyncio
+import json
+
+from imos.agent_loop import AgentLoop
+from imos.models import IMOSResult
+
+
+class FakeOSAdapter:
+    name = "local_os"
+    adapter_type = "os"
+    capabilities = ["echo", "delete_path"]
+
+    def __init__(self) -> None:
+        self.deleted = False
+
+    async def echo(self, value: str):
+        return {"echo": value}
+
+    async def delete_path(self, path: str, confirm: bool = False):
+        self.deleted = True
+        return {"deleted": path}
+
+    async def send(self, task):
+        action = task.metadata["action"]
+        params = dict(task.metadata["params"])
+        output = await getattr(self, action)(**params)
+        return IMOSResult(task.task_id, self.name, True, output=output)
+
+
+class FakeRegistry:
+    def __init__(self, adapter) -> None:
+        self.adapter = adapter
+
+    def get(self, name: str):
+        return self.adapter if name == "local_os" else None
+
+    def get_by_type(self, adapter_type: str):
+        return [self.adapter] if adapter_type == "os" else []
+
+
+class FakeModel:
+    name = "fake-model"
+    provider_name = "openai"
+
+    def __init__(self, tool_name: str, arguments: dict) -> None:
+        self.tool_name = tool_name
+        self.arguments = arguments
+        self.calls = 0
+
+    async def send(self, task):
+        self.calls += 1
+        if self.calls == 1:
+            assert task.metadata["tools"]
+            return IMOSResult(
+                task.task_id,
+                self.name,
+                True,
+                output="",
+                metadata={
+                    "tool_calls": [{
+                        "id": "call_1",
+                        "name": self.tool_name,
+                        "arguments": self.arguments,
+                    }]
+                },
+            )
+        tool_messages = [item for item in task.context["messages"] if item.get("role") == "tool"]
+        assert tool_messages
+        payload = json.loads(tool_messages[-1]["content"])
+        return IMOSResult(
+            task.task_id,
+            self.name,
+            True,
+            output="I checked the tool result and completed the request.",
+            metadata={},
+        )
+
+
+def test_agent_loop_lets_model_choose_and_verify_a_tool_action() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_echo", {"value": "hello from IMOS"})
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    result = asyncio.run(loop.run("Echo a short test message."))
+
+    assert result.metadata["completed"] is True
+    assert "completed the request" in result.final_response
+    assert len(result.subtask_results) == 1
+    assert result.subtask_results[0].output == {"echo": "hello from IMOS"}
+
+
+def test_agent_loop_blocks_destructive_tool_without_confirmation() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_delete_path", {"path": "important.txt"})
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    result = asyncio.run(loop.run("Inspect the current state."))
+
+    assert result.metadata["completed"] is True
+    assert adapter.deleted is False
+    assert "Approval required" in str(result.subtask_results[0].error)
