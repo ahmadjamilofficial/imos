@@ -92,5 +92,7 @@ jobs:
         run: |
           imos skill --help
           python -m pytest tests/test_skill_management.py -q
+      - name: Verify authentication and node-pairing boundaries
+        run: python -m pytest tests/test_auth_security.py tests/test_node_pairing_security.py tests/test_gateway_transport_auth.py -q
       - name: Run the complete repository test suite
         run: python -m pytest -q
