@@ -10,10 +10,11 @@ from imos.models import IMOSResult
 class FakeOSAdapter:
     name = "local_os"
     adapter_type = "os"
-    capabilities = ["echo", "delete_path"]
+    capabilities = ["echo", "delete_path", "read_file"]
 
     def __init__(self) -> None:
         self.deleted = False
+        self.read_count = 0
 
     async def echo(self, value: str):
         return {"echo": value}
@@ -21,6 +22,10 @@ class FakeOSAdapter:
     async def delete_path(self, path: str, confirm: bool = False):
         self.deleted = True
         return {"deleted": path}
+
+    async def read_file(self, path: str):
+        self.read_count += 1
+        return "private contents"
 
     async def send(self, task):
         action = task.metadata["action"]
@@ -98,4 +103,16 @@ def test_agent_loop_blocks_destructive_tool_without_confirmation() -> None:
 
     assert result.metadata["completed"] is True
     assert adapter.deleted is False
+    assert "Approval required" in str(result.subtask_results[0].error)
+
+
+
+def test_agent_loop_requires_approval_before_reading_credentials() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_read_file", {"path": ".env"})
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    result = asyncio.run(loop.run("Check the application setup."))
+
+    assert result.metadata["completed"] is True
+    assert adapter.read_count == 0
     assert "Approval required" in str(result.subtask_results[0].error)
