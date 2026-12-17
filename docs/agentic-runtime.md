@@ -67,3 +67,6 @@ IMOS passes recent user/assistant history into each agent turn. During execution
 
 
 The Windows workflow runs a native smoke test for process inspection and a harmless shell command. It does not simulate mouse clicks or type into a real desktop, so a final interactive Windows test is still needed for those device-dependent capabilities.
+
+
+The CLI's `--adapters`/model selection is honored when it identifies a configured model adapter. `--beast` enables broader multi-model analysis: the primary agent can request independent reviews from selected alternate models, while remaining responsible for validating their findings and executing the work.
