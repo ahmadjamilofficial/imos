@@ -206,14 +206,14 @@ class AgentLoop:
         if isinstance(output, dict):
             for key in ("path", "url", "title", "returncode", "status", "pid", "port", "exists", "count"):
                 if key in output and output[key] not in (None, ""):
-                    details.append(f"{key}={output[key]}")
+                    value = re.sub(
+                        r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*[^\s,;]+",
+                        r"\1=[REDACTED]",
+                        str(output[key]),
+                    )
+                    details.append(f"{key}={value[:120]}")
         elif isinstance(output, str):
-            cleaned = re.sub(
-                r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*[^\s,;]+",
-                r"\1=[REDACTED]",
-                output,
-            )
-            details.append(cleaned[:160])
+            details.append(f"output_chars={len(output)}")
         suffix = f" ({'; '.join(details)})" if details else ""
         return f"[IMOS action] {capability} {status}{suffix}"
 
