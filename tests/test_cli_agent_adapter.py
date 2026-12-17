@@ -61,8 +61,9 @@ def test_cli_agent_receives_only_explicitly_mapped_secret_environment(monkeypatc
     assert "must-not-leak" not in result.output["stdout"]
 
 
-def test_windows_cmd_agent_invocation_uses_encoded_powershell_without_shell_string_interpolation() -> None:
+def test_windows_cmd_agent_invocation_uses_encoded_powershell_without_shell_string_interpolation(monkeypatch) -> None:
     import base64
+    monkeypatch.setattr("imos.adapters.agents.cli_agent_adapter.shutil.which", lambda name: "powershell.exe" if name == "powershell.exe" else None)
 
     command = CliAgentAdapter._powershell_command(
         r"C:\Program Files\Claude\claude.cmd",
