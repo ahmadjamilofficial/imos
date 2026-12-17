@@ -60,6 +60,8 @@ class BaseWebAdapter(IMOSAdapter):
             return IMOSResult(task.task_id, self.name, False, error=str(exc), duration_ms=int((time.perf_counter() - started) * 1000))
 
     async def _request(self, method: str, url: str, payload: Any = None, headers: dict[str, str] | None = None, data: Any = None) -> Any:
+        import aiohttp
+
         if self.session is None or self.session.closed:
             self.session = aiohttp.ClientSession()
         async with self.session.request(method, url, json=payload, data=data, headers=headers or {}, timeout=aiohttp.ClientTimeout(total=120)) as response:
