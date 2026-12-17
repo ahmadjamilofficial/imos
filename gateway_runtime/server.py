@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 from dataclasses import dataclass
 from typing import Any, Dict
@@ -52,11 +53,54 @@ class GatewayController:
 
 
 class GatewayServer:
+    UNAUTHORIZED_CLOSE_CODE = 4401
+
     def __init__(self, runtime: AgentRuntime):
         self.runtime = runtime
         self.controller = GatewayController(runtime)
 
+    @staticmethod
+    def _is_loopback_host(host: str) -> bool:
+        normalized = str(host or "").strip().lower()
+        if normalized in {"localhost", "localhost."}:
+            return True
+        normalized = normalized.strip("[]")
+        try:
+            return ipaddress.ip_address(normalized).is_loopback
+        except ValueError:
+            # Hostnames other than localhost may resolve to public or private
+            # interfaces; require authentication rather than guessing.
+            return False
+
+    def _socket_requires_auth(self) -> bool:
+        config = self.runtime.config
+        return (
+            not self._is_loopback_host(config.host)
+            or self.runtime.auth.requires_auth(config.deployment_mode)
+        )
+
+    @staticmethod
+    def _socket_headers(websocket) -> Dict[str, Any]:
+        # websockets >= 14 exposes request.headers; older versions expose
+        # request_headers. Keep both forms supported for downstream installs.
+        request = getattr(websocket, "request", None)
+        headers = getattr(request, "headers", None) if request is not None else None
+        if headers is None:
+            headers = getattr(websocket, "request_headers", None)
+        if headers is None:
+            headers = getattr(websocket, "headers", None)
+        return headers or {}
+
     async def handle_socket(self, websocket):
+        if self._socket_requires_auth():
+            headers = self._socket_headers(websocket)
+            if not self.runtime.auth.request_authenticated(headers):
+                await websocket.close(
+                    code=self.UNAUTHORIZED_CLOSE_CODE,
+                    reason="authentication required",
+                )
+                return
+
         async for raw in websocket:
             response_id = None
             try:
