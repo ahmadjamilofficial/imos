@@ -414,7 +414,7 @@ class AgentLoop:
             output={"delegate": delegate.name, "analysis": response.output} if response.success else None,
             error=response.error,
             duration_ms=response.duration_ms,
-            metadata={"delegated": True, "delegate_name": delegate.name},
+            metadata={"delegated": True, "delegate_name": delegate.name, "delegated_task": task_text},
         )
 
     async def _delegate_external_agent(self, arguments: dict[str, Any], context: dict[str, Any]) -> IMOSResult:
@@ -462,7 +462,7 @@ class AgentLoop:
             output={"agent": adapter.name, "result": response.output} if response.success else None,
             error=response.error,
             duration_ms=response.duration_ms,
-            metadata={"delegated": True, "external_agent": True, "delegate_name": adapter.name},
+            metadata={"delegated": True, "external_agent": True, "delegate_name": adapter.name, "delegated_task": task_text},
         )
 
     async def _execute_tool(
