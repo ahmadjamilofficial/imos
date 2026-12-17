@@ -101,3 +101,4 @@ Do not commit API keys, browser state, session data, or local runtime files. Sto
 ## Integrations
 
 - [MCP client integration](docs/mcp-integration.md) — stdio and Streamable HTTP servers, dynamic tool discovery, schema validation and permissions.
+- [Agentic runtime](docs/agentic-runtime.md) — model-driven execution, task persistence, cancellation and recovery.
