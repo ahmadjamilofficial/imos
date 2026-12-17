@@ -64,6 +64,7 @@ class CliAgentAdapter(IMOSAdapter):
         for child_name, env_name in self.env_refs.items():
             if os.environ.get(str(env_name)):
                 env[str(child_name)] = os.environ[str(env_name)]
+        process = None
         try:
             process = await asyncio.create_subprocess_exec(
                 *command,
@@ -91,6 +92,11 @@ class CliAgentAdapter(IMOSAdapter):
                 duration_ms=int((time.perf_counter() - started) * 1000),
                 metadata={"external_agent": True, "command": self.command, "workspace": self.workspace},
             )
+        except asyncio.CancelledError:
+            if process is not None and process.returncode is None:
+                process.kill()
+                await process.wait()
+            raise
         except Exception as exc:
             return IMOSResult(
                 task.task_id,
