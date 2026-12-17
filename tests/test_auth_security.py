@@ -90,3 +90,22 @@ def test_legacy_plaintext_session_token_is_migrated_to_hash_on_save(tmp_path: Pa
     manager.save_state(state)
     persisted = manager.state_path.read_text(encoding="utf-8")
     assert "legacy-jwt" not in persisted
+
+
+def test_complete_login_ignores_unverified_callback_email(tmp_path: Path, monkeypatch):
+    manager = ClerkAuthManager(tmp_path)
+    monkeypatch.setattr(manager, "verify_clerk_token", lambda token: {"sub": "user-1", "sid": "session-1"})
+
+    state = manager.complete_login("verified-token", "attacker-controlled@example.test")
+
+    assert state.email == ""
+    assert manager.load_state().email == ""
+
+
+def test_cli_issued_imos_session_cookie_is_accepted(tmp_path: Path, monkeypatch):
+    manager = ClerkAuthManager(tmp_path)
+    monkeypatch.setattr(manager, "verify_clerk_token", lambda token: {"sub": "user-1", "sid": "session-1"})
+    manager.complete_login("verified-token")
+
+    assert manager.validate_cookie("imos_session=session-1") is True
+    assert manager.validate_cookie("connect_session=session-1") is True
