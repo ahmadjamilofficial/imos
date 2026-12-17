@@ -45,6 +45,7 @@ class BrowserAdapter(BaseWebAdapter):
         self.recorded_actions: list[dict[str, Any]] = []
         self.cdp_url = str((config or {}).get("cdp_url") or (config or {}).get("CDP_URL") or "").strip()
         self._attached_to_existing_browser = False
+        self._created_attached_context = False
 
     @staticmethod
     def _validate_cdp_endpoint(endpoint: str) -> str:
@@ -64,6 +65,7 @@ class BrowserAdapter(BaseWebAdapter):
             self.browser = await self.playwright.chromium.connect_over_cdp(self.cdp_url)
             contexts = self.browser.contexts
             self.context = contexts[0] if contexts else await self.browser.new_context()
+            self._created_attached_context = not bool(contexts)
             pages = self.context.pages
             self.page = pages[-1] if pages else await self.context.new_page()
             self._attached_to_existing_browser = True
@@ -81,8 +83,9 @@ class BrowserAdapter(BaseWebAdapter):
             await self.connect()
 
     async def disconnect(self) -> None:
-        if self.context and not self._attached_to_existing_browser:
-            await self.context.storage_state(path=str(self.storage_path))
+        if self.context and (not self._attached_to_existing_browser or self._created_attached_context):
+            if not self._attached_to_existing_browser:
+                await self.context.storage_state(path=str(self.storage_path))
             await self.context.close()
         if self.browser and not self._attached_to_existing_browser:
             await self.browser.close()
@@ -90,6 +93,7 @@ class BrowserAdapter(BaseWebAdapter):
             await self.playwright.stop()
         self.status = "disconnected"
         self._attached_to_existing_browser = False
+        self._created_attached_context = False
 
     async def health_check(self) -> bool:
         return bool(self.browser and self.context and self.page and not self.page.is_closed())
@@ -100,7 +104,7 @@ class BrowserAdapter(BaseWebAdapter):
         tabs = []
         for index, page in enumerate(self.context.pages):
             try:
-                tabs.append({"index": index, "url": page.url, "title": await page.title(), "active": page is self.page})
+                tabs.append({"index": index, "url": page.url, "title": await page.title(), "selected_by_imos": page is self.page})
             except Exception:
                 tabs.append({"index": index, "url": getattr(page, "url", ""), "title": "", "active": page is self.page})
         return {"tabs": tabs, "attached_to_existing_browser": self._attached_to_existing_browser}
