@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import platform
+from pathlib import Path
 
 import pytest
 
@@ -91,8 +92,10 @@ class WindowsBrowserSmokeModel:
     provider_name = "openai"
     default_model = "gpt-4o"
 
-    def __init__(self):
+    def __init__(self, screenshot_path: Path):
         self.calls = 0
+        self.screenshot_path = screenshot_path
+        self.final_messages = []
 
     async def send(self, task):
         self.calls += 1
@@ -129,7 +132,7 @@ class WindowsBrowserSmokeModel:
                 metadata={"tool_calls": [{
                     "id": "browser-screenshot",
                     "name": "imos_browser_screenshot",
-                    "arguments": json.dumps({"path": str(Path.cwd() / "imos-browser-smoke.png")}),
+                    "arguments": json.dumps({"path": str(self.screenshot_path)}),
                 }]},
             )
         self.final_messages = list(task.context["messages"])
@@ -146,7 +149,8 @@ def test_windows_agentic_loop_uses_browser_adapter(tmp_path) -> None:
         },
     )
     os_adapter = OsControlAdapter(name="local_os")
-    model = WindowsBrowserSmokeModel()
+    screenshot_path = tmp_path / "browser.png"
+    model = WindowsBrowserSmokeModel(screenshot_path)
     loop = AgentLoop(WindowsSmokeRegistry(os_adapter, model, browser=browser), model)
 
     async def run_browser_agent():
@@ -160,10 +164,10 @@ def test_windows_agentic_loop_uses_browser_adapter(tmp_path) -> None:
     assert len(result.subtask_results) == 3
     assert result.subtask_results[0].output["title"] == "IMOS_BROWSER_SMOKE"
     assert "Browser adapter is operational." in result.subtask_results[1].output
-    assert Path("imos-browser-smoke.png").is_file()
+    assert screenshot_path.is_file()
     assert any(
         isinstance(message.get("content"), list)
         and any(block.get("type") == "image_url" for block in message["content"] if isinstance(block, dict))
         for message in model.final_messages
     )
-    Path("imos-browser-smoke.png").unlink(missing_ok=True)
+    screenshot_path.unlink(missing_ok=True)
