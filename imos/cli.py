@@ -459,6 +459,8 @@ def model_add(name: str, provider: str, model_id: str | None, base_url: str | No
     preset = PROVIDER_PRESETS.get(provider.strip().lower(), PROVIDER_PRESETS["custom"])
     selected_model = model_id or click.prompt("Model ID", default=preset["model"] or "")
     endpoint = base_url if base_url is not None else preset["base_url"]
+    if preset["adapter"] == "openai_compatible" and not endpoint:
+        endpoint = click.prompt("API base URL")
     selected_key = api_key
     if selected_key is None and provider not in {"ollama", "lmstudio", "vllm"} and not api_key_env:
         selected_key = click.prompt("API key (leave blank to use the configured environment variable)", default="", hide_input=True, show_default=False)
