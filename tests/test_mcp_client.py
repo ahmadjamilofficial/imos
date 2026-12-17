@@ -108,3 +108,49 @@ def test_mcp_config_rejects_literal_secrets_in_env_references(monkeypatch, tmp_p
             "url": "https://example.test/mcp",
             "headers": {"Authorization": "Bearer secret"},
         })
+
+
+def test_real_streamable_http_mcp_server_discovery_and_tool_invocation() -> None:
+    import asyncio
+    import socket
+
+    import uvicorn
+    from mcp.server.fastmcp import FastMCP
+
+    async def exercise() -> None:
+        server_app = FastMCP("imos-http-test")
+
+        @server_app.tool()
+        def multiply(a: int, b: int) -> int:
+            return a * b
+
+        app = server_app.streamable_http_app()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="critical"))
+        server_task = asyncio.create_task(server.serve())
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                await asyncio.sleep(0.05)
+            assert server.started is True
+            manager = mcp_client.MCPClientManager(configs=[{
+                "name": "http_test",
+                "transport": "http",
+                "url": f"http://127.0.0.1:{port}/mcp",
+                "enabled": True,
+            }])
+            async with manager:
+                status = manager.list_status()
+                assert status and status[0]["connected"] is True
+                assert "mcp__http_test__multiply" in manager.tools
+                result = await manager.call_tool("http_test", "multiply", {"a": 6, "b": 7})
+                assert result["isError"] is False
+                assert any("42" in item.get("text", "") for item in result["content"])
+        finally:
+            server.should_exit = True
+            await server_task
+
+    asyncio.run(exercise())
