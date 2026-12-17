@@ -278,6 +278,13 @@ class AgentLoop:
                 return "the file path appears to contain credentials or other sensitive information"
         if name in {"submit", "upload_file", "replay_actions"}:
             return f"{name} can submit information or make changes on a website"
+        if name == "keyboard_mouse":
+            action = str(arguments.get("action", "")).lower()
+            key = str(arguments.get("key", "")).lower()
+            if action == "click":
+                return "a desktop click may activate a consequential control"
+            if action == "press" and key in {"enter", "return"}:
+                return "pressing Enter may submit or confirm an action"
         if name == "click":
             target = f"{arguments.get('text', '')} {arguments.get('selector', '')}".lower()
             if any(token in target for token in ("buy", "purchase", "checkout", "pay", "delete", "remove", "send", "publish", "post", "confirm")):
@@ -372,13 +379,24 @@ class AgentLoop:
         if adapter is None:
             return IMOSResult(task_id=str(uuid.uuid4()), adapter_name=adapter_name or "unknown", success=False, error=f"Adapter is unavailable: {adapter_name}")
         confirmation = self._needs_confirmation(capability, arguments)
-        if confirmation and not context.get("confirm"):
+        execution_context = dict(context)
+        approved = bool(context.get("confirm"))
+        if confirmation and not approved:
+            approval_callback = context.get("_request_confirmation")
+            if callable(approval_callback):
+                approval = approval_callback(capability, confirmation, arguments)
+                if inspect.isawaitable(approval):
+                    approval = await approval
+                approved = bool(approval)
+        if confirmation and not approved:
             return IMOSResult(
                 task_id=str(uuid.uuid4()),
                 adapter_name=adapter.name,
                 success=False,
                 error=f"Approval required: {confirmation}. No action was taken.",
             )
+        if approved:
+            execution_context["confirm"] = True
         method = getattr(adapter, capability, None)
         if not callable(method):
             return IMOSResult(
@@ -388,13 +406,13 @@ class AgentLoop:
                 error=f"Tool is unavailable: {capability}",
             )
         if "confirm" in inspect.signature(method).parameters:
-            arguments["confirm"] = bool(context.get("confirm"))
+            arguments["confirm"] = approved or bool(context.get("confirm"))
         task = IMOSTask(
             task_id=str(uuid.uuid4()),
             prompt=f"Execute the requested {capability} operation.",
             subtask_type=capability,
             target_adapter=adapter.name,
-            context=context,
+            context=execution_context,
             metadata={"action": capability, "params": arguments},
         )
         return await adapter.send(task)
