@@ -10,7 +10,7 @@ from imos.models import IMOSResult
 class FakeOSAdapter:
     name = "local_os"
     adapter_type = "os"
-    capabilities = ["echo", "delete_path", "read_file"]
+    capabilities = ["echo", "delete_path", "read_file", "keyboard_mouse"]
 
     def __init__(self) -> None:
         self.deleted = False
@@ -26,6 +26,9 @@ class FakeOSAdapter:
     async def read_file(self, path: str):
         self.read_count += 1
         return "private contents"
+
+    async def keyboard_mouse(self, action: str, **kwargs):
+        return {"action": action, **kwargs}
 
     async def send(self, task):
         action = task.metadata["action"]
@@ -134,5 +137,9 @@ def test_agent_loop_exposes_desktop_keyboard_and_mouse_arguments() -> None:
     adapter = FakeOSAdapter()
     loop = AgentLoop(FakeRegistry(adapter), FakeModel("imos_echo", {"value": "safe"}))
     schemas, _ = loop._tool_schemas()
-    echo = next(item for item in schemas if item.get("function", {}).get("name") == "imos_echo")
-    assert echo["function"]["parameters"]["properties"]["value"]["type"] == "string"
+    desktop = next(item for item in schemas if item.get("function", {}).get("name") == "imos_keyboard_mouse")
+    properties = desktop["function"]["parameters"]["properties"]
+    assert properties["action"]["type"] == "string"
+    assert properties["text"]["type"] == "string"
+    assert properties["x"]["type"] == "integer"
+    assert properties["y"]["type"] == "integer"
