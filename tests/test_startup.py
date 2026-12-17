@@ -9,11 +9,13 @@ from imos.startup import StartupManager
 
 def test_linux_startup_automation_creates_and_removes_user_level_entry(tmp_path) -> None:
     manager = StartupManager(home=tmp_path, platform_name="linux")
+    project = tmp_path / "project"
+    project.mkdir()
     result = manager.create(
         "dashboard",
         "python",
         ["app.py"],
-        cwd=str(tmp_path / "project"),
+        cwd=str(project),
         url="http://127.0.0.1:8000",
         wait_seconds=15,
     )
