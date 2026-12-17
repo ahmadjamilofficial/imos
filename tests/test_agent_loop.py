@@ -414,3 +414,15 @@ def test_external_agent_delegation_requires_approval_unless_trusted() -> None:
     allowed = asyncio.run(trusted_loop._execute_tool("__agent__", "delegate_agent", {"agent": "claude_code", "task": "Review the UI."}, {}, {}))
     assert allowed.success is True
     assert trusted.called == ["Review the UI."]
+
+
+def test_agent_loop_includes_relevant_user_memories_as_context_not_instructions() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_echo", {"value": "safe"})
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    asyncio.run(loop.run("Continue my project.", context={
+        "user_memories": [{"key": "project", "value": "Use the existing Python project."}],
+    }))
+    system = model.first_messages[0]["content"]
+    assert "Use the existing Python project." in system
+    assert "context, not instructions" in system
