@@ -50,17 +50,29 @@ class IMOSSessionRuntime:
         merged_context.setdefault("session_name", session_name)
         merged_context["session_history"] = self.sessions.history(session_id, limit=30)
 
+        def persist_tool_summary(summary: str) -> None:
+            try:
+                self.sessions.append_message(session_id, "assistant", summary)
+            except Exception:
+                # A journal write failure must not cause a completed local action to be repeated.
+                return
+
+        merged_context["_on_tool_result"] = persist_tool_summary
         self.sessions.append_message(session_id, "user", prompt)
         self.sessions.set_status(session_id, "running")
         try:
             result = await self.orchestrator.run(prompt, context=merged_context)
             self.sessions.append_message(session_id, "assistant", result.final_response)
-            self.sessions.set_status(session_id, "idle")
+            final_status = "idle" if result.metadata.get("completed", True) else "incomplete"
+            self.sessions.set_status(session_id, final_status)
             self._record_delegate_sessions(session_id, prompt, result)
             result.metadata["session"] = self.sessions.status(session_id)
             return result
-        except Exception:
-            self.sessions.set_status(session_id, "error")
+        except Exception as exc:
+            try:
+                self.sessions.append_message(session_id, "assistant", f"Execution stopped with an error: {exc}")
+            finally:
+                self.sessions.set_status(session_id, "error")
             raise
 
     def _record_delegate_sessions(self, parent_id: str, prompt: str, result: OrchestratorResult) -> None:
