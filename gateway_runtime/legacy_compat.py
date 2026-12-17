@@ -32,6 +32,10 @@ class RequestRouter:
         should_delegate = getattr(ai_model, "should_use_autonomous_agent", None)
         if callable(should_delegate) and should_delegate(user_text, history):
             return LegacyRoute(mode="agent", tool_args={})
+        lowered = user_text.strip().lower()
+        if lowered.startswith("search for ") or lowered.startswith("search the web for "):
+            query = user_text.strip().split(" ", 2)[-1]
+            return LegacyRoute(mode="tool", tool_name="search_web", tool_args={"query": query})
         return LegacyRoute(mode="chat", tool_args={})
 
 
