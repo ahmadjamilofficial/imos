@@ -15,6 +15,7 @@ setup(
         "InquirerPy>=0.3.4",
         "httpx>=0.27.0",
         "playwright>=1.44.0",
+        "aiohttp>=3.9.0",
         "GitPython>=3.1.43",
         "mss>=10.0.0",
         "Pillow>=10.4.0",
