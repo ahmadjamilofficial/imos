@@ -62,13 +62,6 @@ class IMOSMCPServer:
                 "command": {"type": "string"},
                 "timeout": {"type": "integer", "minimum": 1, "maximum": 300},
             }, ["command"]),
-            definition("imos_git_commit", "Commit already-staged changes in the current repository.", {
-                "message": {"type": "string"},
-            }),
-            definition("imos_send_message", "Send a message through a configured messaging adapter.", {
-                "message": {"type": "string"},
-                "channel": {"type": "string"},
-            }, ["message"]),
             definition("imos_search_web", "Search the web and return a concise research result.", {
                 "query": {"type": "string"},
             }, ["query"]),
