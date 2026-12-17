@@ -13,7 +13,7 @@ This file tracks what is real, what is partial, and what is missing so progress 
 - Session store and session tools
 - Memory store and memory tools
 - Workspace bootstrap with `AGENTS.md`, `SOUL.md`, `TOOLS.md`, `HEARTBEAT.md`
-- Tool allow/deny and profile resolution
+- Tool allow/deny and profile resolution enforced at execution time
 - Local cron persistence and scheduler loop
 - Background orchestration queue
 - Canvas persistence and snapshot/eval/present
@@ -22,6 +22,9 @@ This file tracks what is real, what is partial, and what is missing so progress 
 - Telegram connector
 - Discord webhook connector
 - Slack webhook connector
+- Slack bidirectional bot connector
+- WhatsApp connector via Twilio
+- Central gateway tool allow/deny enforcement
 - CLI onboarding for provider, launch mode, GitHub token, and messaging setup
 
 ### Partial
@@ -29,14 +32,14 @@ This file tracks what is real, what is partial, and what is missing so progress 
 - Canvas exists locally, but not as a full multi-device live collaborative canvas
 - Node support exists as a local contract, but not as packaged iOS/Android apps
 - Messaging exists for a few connectors, but not the broad multi-platform matrix
-- Media tools exist in catalog shape, but are not wired to production backends
+- Image generation, image analysis, and text-to-speech have OpenAI backends; music/video providers remain unconfigured
+- Skills can be discovered from local roots with explicit trust for external Python handlers, but there is no full marketplace install/update flow
+- Workflows support bounded local YAML execution and tool policy enforcement, but not a full graph/trigger platform
 - Gateway control exists, but not full self-update/restart/deployment lifecycle management
 - Memory exists, but not a full skill marketplace and long-term semantic memory stack
 
 ### Missing
-- WhatsApp connector
 - iMessage / BlueBubbles connector
-- Slack bidirectional bot connector
 - Signal connector
 - Teams connector
 - Matrix connector
@@ -79,8 +82,7 @@ This file tracks what is real, what is partial, and what is missing so progress 
   - WhatsApp
   - Slack bot mode
   - Discord inbound bot mode
-  - Teams / Signal / Matrix
-
+  
 ### 4. Nodes
 - Status: partial
 - Implemented:
@@ -105,28 +107,40 @@ This file tracks what is real, what is partial, and what is missing so progress 
   - richer card/widget model
 
 ### 6. Media
-- Status: missing
+- Status: partial
+- Implemented:
+  - OpenAI image generation with workspace artifact storage
+  - OpenAI vision analysis for workspace-local images
+  - OpenAI Realtime text-to-speech with WAV output and AI-voice disclosure
 - Next work:
-  - image analyze backend
-  - image generation backend
-  - TTS backend
-  - music/video generation backends
+  - music generation provider
+  - video generation provider
+  - provider selection and job polling for long-running media jobs
 
 ### 7. Skills
-- Status: missing
+- Status: partial
+- Implemented:
+  - local skill discovery and manifests
+  - bundled skills trusted by default
+  - external Python handlers require explicit trusted roots
+  - symlink escapes rejected
 - Next work:
-  - local skill manifest format
   - install/update/remove flow
-  - registry index
-  - trust/scanning policy
+  - registry index and versioning
+  - static scanning and stronger sandboxing for untrusted skills
 
 ### 8. Workflows
-- Status: missing
+- Status: partial
+- Implemented:
+  - bounded YAML workflow definitions
+  - path confinement and symlink protection
+  - tool and message steps routed through central allow/deny policy
+  - named webhook triggers
 - Next work:
-  - YAML workflow definitions
-  - multi-step graph execution
-  - per-step agent/tool policies
-  - webhook and cron triggers
+  - multi-step graph execution and conditional branches
+  - authenticated HTTP webhook framework
+  - cron-to-workflow scheduling
+  - step-level retry, timeout, and compensation policies
 
 ## Definition of "Full Parity"
 
