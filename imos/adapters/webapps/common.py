@@ -3,8 +3,6 @@ from __future__ import annotations
 import time
 from typing import Any
 
-import aiohttp
-
 from imos.adapters.base import IMOSAdapter
 from imos.models import IMOSResult, IMOSTask
 
@@ -12,9 +10,11 @@ from imos.models import IMOSResult, IMOSTask
 class BaseWebAdapter(IMOSAdapter):
     def __init__(self, name: str, config: dict[str, Any] | None = None, capabilities: list[str] | None = None) -> None:
         super().__init__(name=name, adapter_type="webapp", capabilities=capabilities or ["create", "read", "update", "delete", "search"], config=config)
-        self.session: aiohttp.ClientSession | None = None
+        self.session: Any = None
 
     async def connect(self) -> bool:
+        import aiohttp
+
         if self.session is None or self.session.closed:
             self.session = aiohttp.ClientSession()
         self.status = "connected"
