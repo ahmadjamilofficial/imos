@@ -299,7 +299,7 @@ def connect(add_provider: str | None, name: str | None) -> None:
 
 @cli.command()
 @click.option("--session", "session_name", default="default", help="Session name")
-@click.option("--beast", "beast_mode", is_flag=True, help="Fan the prompt out to all configured model and IDE adapters")
+@click.option("--beast", "beast_mode", is_flag=True, help="Allow specialist delegation to other configured models")
 def chat(session_name: str, beast_mode: bool) -> None:
     _interactive_shell(session_name, beast_mode=beast_mode)
 
@@ -330,7 +330,7 @@ def legacy_shell() -> None:
 @click.argument("prompt")
 @click.option("--adapters", default="", help="Comma-separated adapter targets")
 @click.option("--session", "session_name", default="default", help="Persistent session name")
-@click.option("--beast", "beast_mode", is_flag=True, help="Run prompt across multiple model and IDE adapters")
+@click.option("--beast", "beast_mode", is_flag=True, help="Allow specialist delegation to other configured models")
 def run(prompt: str, adapters: str, session_name: str, beast_mode: bool) -> None:
     async def _run():
         runtime = await _build_runtime()
