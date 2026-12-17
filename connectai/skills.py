@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
@@ -17,7 +18,7 @@ class LoadedSkill:
 
     def to_tool_definition(self) -> Dict[str, Any]:
         return {
-            "name": self.name,
+            "name": f"skill_{self.name}",
             "description": self.description,
             "input_schema": self.schema,
         }
@@ -31,13 +32,31 @@ class SkillRegistry:
         extra_dirs: Iterable[Path] | None = None,
         trusted_dirs: Iterable[Path] | None = None,
     ):
-        self.workspace_root = Path(workspace_root)
-        self.bundled_root = Path(bundled_root or (Path.cwd() / "skills"))
-        self.extra_dirs = [Path(item) for item in (extra_dirs or [])]
-        # Python skill handlers execute with the IMOS process' privileges.
-        # Only bundled skills are trusted by default; third-party roots require
-        # an explicit trust decision by the embedding application/user.
+        self.workspace_root = Path(workspace_root).resolve()
+        # Never infer trust from the process working directory. Bundled code
+        # must live beside the installed IMOS package or be passed explicitly.
+        self.bundled_root = Path(bundled_root).resolve() if bundled_root else (
+            Path(__file__).resolve().parents[1] / "skills"
+        )
+        self.extra_dirs = [Path(item).resolve() for item in (extra_dirs or [])]
+        self.managed_root = Path.home() / ".connectai" / "skills"
+        self.trusted_file = self.managed_root / ".trusted.json"
         self.trusted_dirs = [Path(item).resolve() for item in (trusted_dirs or [])]
+        self.load_errors: List[Dict[str, str]] = []
+        self._load_persisted_trust()
+
+    def _load_persisted_trust(self) -> None:
+        try:
+            payload = json.loads(self.trusted_file.read_text(encoding="utf-8"))
+            names = payload.get("trusted", []) if isinstance(payload, dict) else []
+        except (OSError, ValueError, TypeError):
+            names = []
+        for name in names:
+            if not isinstance(name, str) or not name or Path(name).name != name:
+                continue
+            candidate = (self.managed_root / name).resolve()
+            if self._is_within(candidate, self.managed_root) and candidate.is_dir():
+                self.trusted_dirs.append(candidate)
 
     @staticmethod
     def _is_within(path: Path, root: Path) -> bool:
@@ -47,26 +66,27 @@ class SkillRegistry:
         except ValueError:
             return False
 
-    def _is_trusted_source(self, source: str, root: Path) -> bool:
-        if source == "bundled" and self._is_within(root, self.bundled_root):
+    def _is_trusted_source(self, source: str, root: Path, skill_dir: Path) -> bool:
+        if source == "bundled" and root.resolve() == self.bundled_root.resolve():
             return True
-        return any(self._is_within(root, trusted) for trusted in self.trusted_dirs)
+        return any(self._is_within(skill_dir, trusted) for trusted in self.trusted_dirs)
 
     def search_roots(self) -> List[tuple[str, Path]]:
         home = Path.home()
-        roots = [
-            ("extra", path) for path in self.extra_dirs
-        ] + [
+        return [
+            *[("extra", path) for path in self.extra_dirs],
             ("bundled", self.bundled_root),
-            ("managed", home / ".connectai" / "skills"),
+            ("managed", self.managed_root),
             ("personal_agents", home / ".agents" / "skills"),
             ("project_agents", self.workspace_root / ".agents" / "skills"),
             ("workspace", self.workspace_root / "skills"),
         ]
-        return roots
 
     def _load_handler_module(self, name: str, handler_path: Path):
-        spec = importlib.util.spec_from_file_location(f"connectai_skill_{name}_{abs(hash(str(handler_path)))}", handler_path)
+        spec = importlib.util.spec_from_file_location(
+            f"connectai_skill_{name}_{abs(hash(str(handler_path)))}",
+            handler_path,
+        )
         if spec is None or spec.loader is None:
             raise ImportError(f"Unable to load skill handler: {handler_path}")
         module = importlib.util.module_from_spec(spec)
@@ -76,19 +96,19 @@ class SkillRegistry:
     def _load_skill(self, source: str, directory: Path) -> LoadedSkill | None:
         skill_md = directory / "SKILL.md"
         handler_py = directory / "handler.py"
-        if not skill_md.exists() or not handler_py.exists():
+        if not skill_md.is_file() or not handler_py.is_file():
             return None
-        # A trusted skill directory must not smuggle executable code or
-        # metadata in through symlinks that escape the reviewed directory.
         if not self._is_within(skill_md, directory) or not self._is_within(handler_py, directory):
             return None
         module = self._load_handler_module(directory.name, handler_py)
-        description = skill_md.read_text(encoding="utf-8").strip()
+        description_text = skill_md.read_text(encoding="utf-8").strip()
         schema = getattr(module, "TOOL_SCHEMA", {"type": "object", "properties": {}})
-        handler = getattr(module, "run")
+        handler = getattr(module, "run", None)
+        if not isinstance(schema, dict) or not callable(handler):
+            return None
         return LoadedSkill(
             name=directory.name,
-            description=description.splitlines()[0].lstrip("# ").strip() or directory.name,
+            description=description_text.splitlines()[0].lstrip("# ").strip() or directory.name,
             schema=schema,
             handler=handler,
             directory=directory,
@@ -97,19 +117,20 @@ class SkillRegistry:
 
     def load_all(self) -> List[LoadedSkill]:
         loaded: Dict[str, LoadedSkill] = {}
+        self.load_errors = []
         for source, root in self.search_roots():
             if not root.exists() or not root.is_dir():
                 continue
-            if not self._is_trusted_source(source, root):
-                continue
             for directory in sorted(root.iterdir()):
-                # Do not follow a skill directory symlink outside its trusted root.
-                if not self._is_within(directory, root):
+                if not self._is_within(directory, root) or not directory.is_dir():
                     continue
-                if not directory.is_dir():
+                if not self._is_trusted_source(source, root, directory):
                     continue
-                skill = self._load_skill(source, directory)
-                if skill is None:
+                try:
+                    skill = self._load_skill(source, directory)
+                except Exception as exc:
+                    self.load_errors.append({"skill": directory.name, "error": str(exc)})
                     continue
-                loaded[skill.name] = skill
+                if skill is not None:
+                    loaded[skill.name] = skill
         return sorted(loaded.values(), key=lambda item: item.name)
