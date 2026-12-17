@@ -26,6 +26,43 @@ Use only the tools provided to you. Actions that delete data, change system conf
 """
 
 
+class AgentTaskCancelled(Exception):
+    """Raised when a durable task cancellation request is observed at an async checkpoint."""
+
+
+async def _await_or_cancel(awaitable, timeout: float, cancel_requested=None):
+    task = asyncio.ensure_future(awaitable)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    try:
+        while not task.done():
+            if callable(cancel_requested) and cancel_requested():
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+                raise AgentTaskCancelled()
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+                raise asyncio.TimeoutError()
+            await asyncio.wait({task}, timeout=min(0.25, remaining))
+        return task.result()
+    except asyncio.CancelledError:
+        if not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        raise
+
+
 class AgentLoop:
     """Model-directed tool loop. The model chooses each next action from live results."""
 
@@ -1009,7 +1046,15 @@ class AgentLoop:
                 },
             )
             try:
-                response = await asyncio.wait_for(self.model_adapter.send(task), timeout=model_timeout)
+                response = await _await_or_cancel(self.model_adapter.send(task), model_timeout, cancel_requested)
+            except AgentTaskCancelled:
+                return OrchestratorResult(
+                    final_response="The task was cancelled. Any completed actions remain recorded; inspect the current state before resuming.",
+                    subtask_results=results,
+                    duration_ms=sum(item.duration_ms for item in results),
+                    adapters_used=sorted({self.model_adapter.name, *(item.adapter_name for item in results)}),
+                    metadata={"completed": False, "cancelled": True, "steps": step},
+                )
             except asyncio.TimeoutError:
                 return OrchestratorResult(
                     final_response=f"The model request timed out after {model_timeout:g} seconds. The task is incomplete.",
@@ -1082,9 +1127,18 @@ class AgentLoop:
                     capability = call_name.removeprefix("imos_")
                 try:
                     arguments = self._parse_arguments(call.get("arguments", {}))
-                    result = await asyncio.wait_for(
+                    result = await _await_or_cancel(
                         self._execute_tool(adapter_name, capability, arguments, context, tool_map),
-                        timeout=tool_timeout,
+                        tool_timeout,
+                        cancel_requested,
+                    )
+                except AgentTaskCancelled:
+                    return OrchestratorResult(
+                        final_response="The task was cancelled. Any completed actions remain recorded; inspect the current state before resuming.",
+                        subtask_results=results,
+                        duration_ms=sum(item.duration_ms for item in results),
+                        adapters_used=sorted({self.model_adapter.name, *(item.adapter_name for item in results)}),
+                        metadata={"completed": False, "cancelled": True, "steps": step + 1},
                     )
                 except Exception as exc:
                     result = IMOSResult(
