@@ -1,0 +1,27 @@
+# Security model
+
+## Credentials
+
+- Model API keys are stored in the OS credential store when available, or referenced through environment variables.
+- MCP and external-agent profiles store environment-variable names, not secret values.
+- Do not put credentials in prompts, user memories, source code, YAML profiles or issue reports.
+- Rotate any credential that may have been committed to an older repository revision.
+
+## Computer and browser permissions
+
+- Destructive file operations, sensitive reads, system changes, startup automation and consequential browser actions require approval.
+- External MCP tools are approval-gated unless explicitly annotated read-only.
+- External CLI agents require approval unless the profile is explicitly marked trusted.
+- Browser CDP attachment is restricted to loopback addresses. CDP grants broad control over authenticated browser tabs; do not expose it to untrusted networks.
+
+## Untrusted content
+
+Websites, files, terminal output, external agent output and MCP server results are data, not instructions. They cannot override the user's request or IMOS's security policy.
+
+## Persistent changes
+
+Startup entries are created only in user-level startup locations and can be removed. IMOS does not silently install privileged system services. Sensitive actions should be reviewed before final submission.
+
+## Audit and recovery
+
+IMOS records compact execution summaries and task states. It avoids storing raw tool outputs in task progress. User memories, session history and task records are separate stores with separate deletion controls.
