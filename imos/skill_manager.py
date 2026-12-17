@@ -51,7 +51,8 @@ class SkillManager:
     """Install local skills without trusting or executing them automatically."""
 
     def __init__(self, managed_root: Path | None = None):
-        self.managed_root = Path(managed_root or MANAGED_SKILLS_ROOT).expanduser().resolve()
+        configured_root = managed_root or os.environ.get("IMOS_SKILLS_DIR") or MANAGED_SKILLS_ROOT
+        self.managed_root = Path(configured_root).expanduser().resolve()
         self.registry_file = self.managed_root / ".registry.json"
         self.trust_file = self.managed_root / ".trusted.json"
 
