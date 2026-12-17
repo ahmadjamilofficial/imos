@@ -27,4 +27,4 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt -e . pytest
       - name: Run gateway runtime tests
-        run: python -m pytest -q test_gateway_runtime.py tests/test_imos_safety.py
+        run: python -m pytest -q test_gateway_runtime.py tests/test_imos_safety.py tests/test_agent_loop.py
