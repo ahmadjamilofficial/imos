@@ -195,7 +195,7 @@ class IMOSOrchestrator:
             error = item.error
             if error:
                 error = re.sub(
-                    r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*[^\s,;]+",
+                    r"(?i)(api[_-]?key|token|password|secret|authorization|bearer|cookie|session)\s*[:=]\s*[^\s,;]+",
                     r"\1=[REDACTED]",
                     str(error),
                 )[:300]
