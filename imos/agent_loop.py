@@ -149,7 +149,10 @@ class AgentLoop:
             for public_name, (server_name, tool_name) in mcp_map.items():
                 tool_map[public_name] = (f"__mcp__:{server_name}", tool_name)
 
-        external_agents = self.registry.get_by_type("agent")
+        external_agents = [
+            adapter for adapter in self.registry.get_by_type("agent")
+            if getattr(adapter, "status", "connected") == "connected"
+        ]
         if external_agents and (context or {}).get("allow_delegation", True):
             agent_names = [adapter.name for adapter in external_agents]
             agent_schema = {
