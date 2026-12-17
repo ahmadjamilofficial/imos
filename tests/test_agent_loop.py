@@ -56,10 +56,12 @@ class FakeModel:
         self.tool_name = tool_name
         self.arguments = arguments
         self.calls = 0
+        self.first_messages = []
 
     async def send(self, task):
         self.calls += 1
         if self.calls == 1:
+            self.first_messages = list(task.context["messages"])
             assert task.metadata["tools"]
             return IMOSResult(
                 task.task_id,
@@ -143,3 +145,21 @@ def test_agent_loop_exposes_desktop_keyboard_and_mouse_arguments() -> None:
     assert properties["text"]["type"] == "string"
     assert properties["x"]["type"] == "integer"
     assert properties["y"]["type"] == "integer"
+
+
+
+def test_agent_loop_receives_prior_session_conversation() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_echo", {"value": "continue"})
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    context = {
+        "session_history": [
+            {"role": "user", "content": "Earlier, create a small dashboard."},
+            {"role": "assistant", "content": "I inspected the project structure."},
+        ]
+    }
+    asyncio.run(loop.run("Continue from there.", context=context))
+
+    assert model.first_messages[1]["content"] == "Earlier, create a small dashboard."
+    assert model.first_messages[2]["content"] == "I inspected the project structure."
+    assert model.first_messages[3]["content"] == "Continue from there."
