@@ -90,7 +90,7 @@ class AgentLoop:
             return {"type": "number"}
         return {"type": "string"}
 
-    def _tool_schemas(self) -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:
+    def _tool_schemas(self, context: dict[str, Any] | None = None) -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:
         assert self.os_adapter is not None
         anthropic = getattr(self.model_adapter, "provider_name", "") == "anthropic"
         schemas: list[dict[str, Any]] = []
@@ -138,6 +138,34 @@ class AgentLoop:
                         "function": {"name": name, "description": description, "parameters": input_schema},
                     })
                 tool_map[name] = (adapter.name, capability)
+
+        models = self.registry.get_by_type("model")
+        has_alternate_model = any(adapter is not self.model_adapter for adapter in models)
+        if has_alternate_model and (context or {}).get("allow_delegation", True):
+            delegate_schema = {
+                "type": "object",
+                "properties": {
+                    "task": {"type": "string", "description": "A focused subtask for an independent model review."},
+                    "focus": {"type": "string", "description": "Optional specialty such as architecture, debugging, or security review."},
+                },
+                "required": ["task"],
+            }
+            if anthropic:
+                schemas.append({
+                    "name": "imos_delegate_task",
+                    "description": "Ask a second configured model for independent analysis. The delegate cannot call tools or change files.",
+                    "input_schema": delegate_schema,
+                })
+            else:
+                schemas.append({
+                    "type": "function",
+                    "function": {
+                        "name": "imos_delegate_task",
+                        "description": "Ask a second configured model for independent analysis. The delegate cannot call tools or change files.",
+                        "parameters": delegate_schema,
+                    },
+                })
+            tool_map["imos_delegate_task"] = ("__agent__", "delegate_task")
         return schemas, tool_map
 
     def _supports_vision(self, task: IMOSTask) -> bool:
@@ -244,6 +272,47 @@ class AgentLoop:
                 return "the destination already exists and may be overwritten"
         return None
 
+    async def _delegate_task(self, arguments: dict[str, Any]) -> IMOSResult:
+        models = self.registry.get_by_type("model")
+        delegate = next((adapter for adapter in models if adapter is not self.model_adapter), None)
+        if delegate is None:
+            return IMOSResult(
+                task_id=str(uuid.uuid4()),
+                adapter_name="delegate",
+                success=False,
+                error="No second model is configured for delegation.",
+            )
+        task_text = str(arguments.get("task", "")).strip()
+        if not task_text:
+            return IMOSResult(task_id=str(uuid.uuid4()), adapter_name=delegate.name, success=False, error="Delegate task cannot be empty.")
+        focus = str(arguments.get("focus", "")).strip()
+        system_prompt = (
+            "You are an independent IMOS specialist reviewer. Analyze only the assigned subtask. "
+            "You have no tools and must not claim to have changed files, run commands, or verified live state. "
+            "Return concise findings, assumptions, risks, and recommendations."
+        )
+        task = IMOSTask(
+            task_id=str(uuid.uuid4()),
+            prompt=task_text,
+            subtask_type="delegate_analysis",
+            target_adapter=delegate.name,
+            context={"messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": f"Focus: {focus}\n\nTask: {task_text}" if focus else task_text},
+            ]},
+            metadata={"system_prompt": system_prompt, "max_tokens": 1500, "temperature": 0.2},
+        )
+        response = await delegate.send(task)
+        return IMOSResult(
+            task_id=task.task_id,
+            adapter_name=delegate.name,
+            success=response.success,
+            output={"delegate": delegate.name, "analysis": response.output} if response.success else None,
+            error=response.error,
+            duration_ms=response.duration_ms,
+            metadata={"delegated": True, "delegate_name": delegate.name},
+        )
+
     async def _execute_tool(
         self,
         adapter_name: str,
@@ -252,6 +321,8 @@ class AgentLoop:
         context: dict[str, Any],
         tool_map: dict[str, tuple[str, str]],
     ) -> IMOSResult:
+        if adapter_name == "__agent__" and capability == "delegate_task":
+            return await self._delegate_task(arguments)
         adapter = self.registry.get(adapter_name)
         if adapter is None:
             adapter = self.os_adapter if self.os_adapter and adapter_name == self.os_adapter.name else self.browser_adapter
@@ -289,7 +360,7 @@ class AgentLoop:
         context = dict(context or {})
         if not self.supported:
             raise RuntimeError("The configured model adapter does not support the IMOS tool-calling loop.")
-        schemas, tool_map = self._tool_schemas()
+        schemas, tool_map = self._tool_schemas(context)
         provider = getattr(self.model_adapter, "provider_name", "")
         anthropic = provider == "anthropic"
         messages: list[dict[str, Any]] = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}]
