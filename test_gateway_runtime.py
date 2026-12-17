@@ -392,7 +392,7 @@ def test_clerk_auth_manager_builds_vercel_cli_signin_url():
     scratch = _scratch_dir("clerk_auth_url")
     manager = ClerkAuthManager(scratch, "pk_test_bmVhdC1zcGFuaWVsLTExLmNsZXJrLmFjY291bnRzLmRldiQ", True)
     url = manager.build_cli_signin_url("http://127.0.0.1:18891/callback")
-    assert url.startswith("https://connect-ai-pi.vercel.app/auth/cli?")
+    assert url.startswith("https://imos-ai.vercel.app/auth/cli?")
     assert "callback=http%3A%2F%2F127.0.0.1%3A18891%2Fcallback" in url
     assert "origin=cli" in url
     shutil.rmtree(scratch, ignore_errors=True)
