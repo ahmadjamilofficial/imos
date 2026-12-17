@@ -74,7 +74,7 @@ class ClerkAuthManager:
         return bool(self.publishable_key)
 
     def load_state(self) -> AuthState:
-        if not self.state_path.exists():
+        if self.state_path.is_symlink() or not self.state_path.exists():
             return AuthState()
         try:
             payload = json.loads(self.state_path.read_text(encoding="utf-8"))
@@ -116,8 +116,16 @@ class ClerkAuthManager:
             "token_hash": token_hash,
             "updated_at": state.updated_at or time.time(),
         }
-        self.state_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        # Session state contains a bearer credential; restrict local access.
+        if self.state_path.is_symlink():
+            raise ValueError("auth state file must not be a symlink")
+        temporary = self.state_path.with_name(self.state_path.name + "." + secrets.token_hex(8) + ".tmp")
+        temporary.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        # Session state contains bearer credential digests; restrict local access.
+        try:
+            os.chmod(temporary, 0o600)
+        except OSError:
+            pass
+        temporary.replace(self.state_path)
         try:
             os.chmod(self.state_path, 0o600)
         except OSError:
