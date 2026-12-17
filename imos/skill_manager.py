@@ -71,6 +71,8 @@ class SkillManager:
         name = self._validate_name(source.name)
         skill_md = source / "SKILL.md"
         handler = source / "handler.py"
+        if skill_md.is_symlink() or handler.is_symlink():
+            raise ValueError("SKILL.md and handler.py must not be symlinks")
         if not skill_md.is_file() or not handler.is_file():
             raise ValueError("skill source must contain SKILL.md and handler.py")
         if skill_md.stat().st_size > MAX_SKILL_MD_BYTES:
@@ -81,6 +83,8 @@ class SkillManager:
 
         manifest: dict[str, Any] = {}
         manifest_path = source / "skill.json"
+        if manifest_path.is_symlink():
+            raise ValueError("skill.json must not be a symlink")
         if manifest_path.exists():
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             if not isinstance(manifest, dict):
@@ -134,21 +138,25 @@ class SkillManager:
 
     def _target(self, name: str) -> Path:
         safe_name = self._validate_name(name)
-        target = (self.managed_root / safe_name).resolve()
-        try:
-            target.relative_to(self.managed_root)
-        except ValueError as exc:
-            raise ValueError("skill path escapes the managed skills directory") from exc
+        target = self.managed_root / safe_name
+        if target.is_symlink():
+            raise ValueError("refusing to operate on a symlinked managed skill")
+        if target.parent.resolve() != self.managed_root:
+            raise ValueError("skill path escapes the managed skills directory")
         return target
 
     def _copy_skill(self, source: Path, target: Path) -> None:
         temporary = self.managed_root / f".{target.name}.install-{uuid.uuid4().hex}"
-        shutil.copytree(
-            source,
-            temporary,
-            ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"),
-            symlinks=False,
-        )
+        try:
+            shutil.copytree(
+                source,
+                temporary,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"),
+                symlinks=False,
+            )
+        except Exception:
+            shutil.rmtree(temporary, ignore_errors=True)
+            raise
         if target.exists():
             backup = self.managed_root / f".{target.name}.backup-{uuid.uuid4().hex}"
             target.rename(backup)
