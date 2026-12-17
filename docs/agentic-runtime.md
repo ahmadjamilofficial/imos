@@ -21,6 +21,20 @@ The dynamic agent loop is enabled for the currently implemented tool-call paths:
 
 Other model adapters are not silently routed through the fixed-plan planner. IMOS returns a clear unsupported-provider result unless a caller explicitly opts into the legacy planner with `context["allow_legacy_router"] = True`. A provider being able to return text does not automatically mean it can run the agentic tool loop.
 
+## Model connection setup
+
+The first-run wizard (`imos init`) includes model selection and a custom model path. Additional models can be managed later with the `imos model` command group:
+
+- `imos model add NAME --provider PROVIDER --model MODEL` adds a model connection.
+- `imos model list` lists configured model profiles and whether credentials are available (never prints credential values).
+- `imos model test NAME` attempts a real provider connection.
+- `imos model use NAME` changes the default reasoning and synthesis model.
+- `imos model remove NAME` removes a profile and attempts to remove its OS-keychain secret.
+
+Presets include OpenAI, Anthropic, Groq, OpenRouter, DeepSeek, Mistral, Together AI, Fireworks AI, Gemini's OpenAI-compatible API, Ollama, LM Studio, vLLM, and arbitrary OpenAI-compatible servers. Providers using the OpenAI-compatible protocol share one dynamically configured adapter; this does not imply support for proprietary APIs that do not implement that protocol. Native Anthropic, OpenAI, and Groq adapters retain their provider-specific request formats.
+
+API keys are stored in the operating-system credential store when available. For headless systems, set the generated environment variable (for example `IMOS_MODEL_PRIMARY_API_KEY`) and pass its name using `--api-key-env`. Secret values are not written into IMOS connection YAML. Installations without an accessible keychain should use environment variables. A successful configuration is not proof of connectivity; run `imos model test NAME` to verify the endpoint and credentials.
+
 ## Approval boundaries
 
 The model cannot approve its own actions. In the interactive CLI, high-impact requests and sensitive tool calls trigger a separate `click.confirm` prompt; non-interactive callers must supply an explicit trusted approval context. Examples include deleting files, terminating processes, changing registry/environment settings, power management, destructive shell commands, overwriting existing files, reading credential-like files, reading clipboard/environment/registry values, consequential desktop clicks/Enter presses, browser form submission, file upload, and replaying browser actions.
