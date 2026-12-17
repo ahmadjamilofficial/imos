@@ -8,7 +8,6 @@ from groq import Groq
 
 
 load_dotenv()
-client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
 REASONING_MODEL = "compound-beta"
 VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
@@ -53,6 +52,9 @@ When the goal is fully done and verified, output exactly: GOAL_COMPLETE
 
 
 def think(goal: str, screen_b64: str, history: List[Dict[str, Any]], tools: List[dict]):
+    client = Groq(api_key=os.getenv("GROQ_API_KEY")) if os.getenv("GROQ_API_KEY") else None
+    if client is None:
+        raise RuntimeError("GROQ_API_KEY is required to run the NEXUS reasoning brain.")
     """
     Single reasoning step. Returns one tool call or GOAL_COMPLETE.
     This is the ENTIRE brain. No planner. No task graph. Just this.
