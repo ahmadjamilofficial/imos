@@ -455,3 +455,35 @@ def test_model_connection_management_requires_approval_and_never_accepts_api_key
     assert allowed.success is True
     assert saved["api_key"] == ""
     assert saved["api_key_env"] == ""
+
+
+def test_agent_loop_offers_natural_language_mcp_management() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "imos_manage_mcp_server" for item in schemas)
+    assert mapping["imos_manage_mcp_server"] == ("__integration__", "mcp_server")
+
+
+def test_mcp_management_requires_approval_and_stores_only_env_references(tmp_path, monkeypatch) -> None:
+    from imos.mcp_client import MCP_CONFIG_PATH
+
+    monkeypatch.setattr("imos.mcp_client.MCP_CONFIG_PATH", tmp_path / "mcp_servers.yaml")
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    args = {
+        "action": "add",
+        "name": "github",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-github"],
+        "env": {"GITHUB_TOKEN": "GITHUB_TOKEN"},
+    }
+    denied = asyncio.run(loop._execute_tool("__integration__", "mcp_server", args, {}, {}))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert not (tmp_path / "mcp_servers.yaml").exists()
+
+    allowed = asyncio.run(loop._execute_tool("__integration__", "mcp_server", args, {"confirm": True}, {}))
+    assert allowed.success is True
+    saved = (tmp_path / "mcp_servers.yaml").read_text(encoding="utf-8")
+    assert "GITHUB_TOKEN" in saved
+    assert "secret-value" not in saved
