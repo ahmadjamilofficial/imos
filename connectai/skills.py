@@ -60,7 +60,8 @@ class SkillRegistry:
         configured_managed_root = managed_root or os.environ.get("IMOS_SKILLS_DIR")
         self.managed_root = Path(configured_managed_root).expanduser().resolve() if configured_managed_root else (Path.home() / ".connectai" / "skills")
         self.trusted_file = self.managed_root / ".trusted.json"
-        self.trusted_dirs = [Path(item).resolve() for item in (trusted_dirs or [])]
+        self._explicit_trusted_dirs = [Path(item).resolve() for item in (trusted_dirs or [])]
+        self.trusted_dirs = list(self._explicit_trusted_dirs)
         self.load_errors: List[Dict[str, str]] = []
         self._load_persisted_trust()
 
@@ -147,6 +148,8 @@ class SkillRegistry:
 
     def load_all(self) -> List[LoadedSkill]:
         loaded: Dict[str, LoadedSkill] = {}
+        self.trusted_dirs = list(self._explicit_trusted_dirs)
+        self._load_persisted_trust()
         self.load_errors = []
         for source, root in self.search_roots():
             if not root.exists() or not root.is_dir():
