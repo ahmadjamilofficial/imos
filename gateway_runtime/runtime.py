@@ -67,7 +67,7 @@ class AgentRuntime:
         self.orchestrator.start()
         self.scheduler = CronScheduler(self._load_cron_jobs, self._save_cron_jobs, self.orchestrator.submit)
         self.scheduler.start()
-        self.workflows = WorkflowEngine(self.workspace.workflows_dir, self._workflow_tool_executor, self._send_message)
+        self.workflows = WorkflowEngine(self.workspace.workflows_dir, self._workflow_tool_executor)
         self.telegram: Optional[TelegramConnector] = None
         self.discord: Optional[DiscordWebhookConnector] = None
         self.slack: Optional[SlackWebhookConnector] = None
@@ -175,7 +175,48 @@ class AgentRuntime:
     ) -> Dict[str, Any]:
         return self.run_turn(session_id, user_text, max_rounds=max_rounds, on_chunk=on_chunk)
 
+    def _tool_is_allowed(self, session_id: str, tool_name: str, args: Optional[Dict[str, Any]] = None) -> bool:
+        # A local session message is an internal session operation, not an
+        # external messaging action. External channel sends remain gated by
+        # the messaging group.
+        policy_tool_name = tool_name
+        if tool_name == "message_send" and str((args or {}).get("target", "")).startswith("session:"):
+            policy_tool_name = "sessions_send"
+        try:
+            session = self.sessions.require(session_id)
+        except Exception:
+            return False
+        configured_agent = next(
+            (agent for agent in self.config.agents if agent.name == session.profile),
+            None,
+        )
+        if configured_agent is None:
+            configured_agent = next(
+                (agent for agent in self.config.agents if agent.name == "default"),
+                None,
+            )
+        policy = configured_agent.tools if configured_agent else None
+        profile = (policy.profile if policy else session.profile) or "coding"
+        policy_allow = policy.allow if policy else []
+        policy_deny = policy.deny if policy else []
+        allowed = resolve_allowed_tool_names(
+            profile=profile,
+            config_allow=self.config.tools_allow,
+            config_deny=self.config.tools_deny,
+            policy_allow=policy_allow,
+            policy_deny=policy_deny,
+            known_names=self.catalog.names(),
+            group_map=self.catalog.group_map(),
+        )
+        return policy_tool_name in allowed
+
     def execute_tool(self, session_id: str, tool_name: str, args: Dict[str, Any]) -> ToolExecutionResult:
+        if not self._tool_is_allowed(session_id, tool_name, args):
+            return ToolExecutionResult(
+                tool_name,
+                False,
+                f"tool blocked by configured policy: {tool_name}",
+            )
         try:
             if tool_name == "sessions_list":
                 return ToolExecutionResult(tool_name, True, self.sessions.list())
