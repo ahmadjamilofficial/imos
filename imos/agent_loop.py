@@ -731,6 +731,9 @@ class AgentLoop:
         if not name:
             return IMOSResult(str(uuid.uuid4()), "model_manager", False, error="A connection name is required.")
         if action == "add":
+            requested_default = bool(arguments.get("set_default", False))
+            provider_name = str(arguments.get("provider") or "custom").lower()
+            local_provider = provider_name in {"ollama", "lmstudio", "vllm"}
             try:
                 saved = add_model_connection(
                     name=name,
@@ -739,12 +742,17 @@ class AgentLoop:
                     base_url=str(arguments.get("base_url") or ""),
                     api_key="",
                     api_key_env=str(arguments.get("api_key_env") or ""),
-                    set_default=bool(arguments.get("set_default", False)),
+                    set_default=False,
                 )
             except (ValueError, RuntimeError) as exc:
                 return IMOSResult(str(uuid.uuid4()), "model_manager", False, error=str(exc))
             env_name = str(saved.get("api_key_env") or "")
-            credential_ready = bool(env_name and __import__("os").environ.get(env_name))
+            credential_ready = local_provider or bool(env_name and __import__("os").environ.get(env_name))
+            if requested_default and credential_ready:
+                settings = load_connections_config().get("settings", {})
+                settings["default_model"] = name
+                settings["result_synthesis_model"] = name
+                save_settings(settings)
             return IMOSResult(
                 str(uuid.uuid4()),
                 "model_manager",
@@ -754,12 +762,16 @@ class AgentLoop:
                     "credential_configured": credential_ready,
                     "next_step": None if credential_ready else f"Set environment variable {env_name} and test the connection before using it.",
                     "available_next_turn": True,
+                    "default_set": bool(requested_default and credential_ready),
                 },
             )
         if action == "use":
             rows = model_connection_status()
-            if not any(row.get("name") == name for row in rows):
+            selected = next((row for row in rows if row.get("name") == name), None)
+            if selected is None:
                 return IMOSResult(str(uuid.uuid4()), "model_manager", False, error=f"Model connection not found: {name}")
+            if not selected.get("credential_configured"):
+                return IMOSResult(str(uuid.uuid4()), "model_manager", False, error=f"Credentials are not configured. Set environment variable {selected.get('api_key_env') or 'the configured provider key'} before selecting this model.")
             settings = load_connections_config().get("settings", {})
             settings["default_model"] = name
             settings["result_synthesis_model"] = name
