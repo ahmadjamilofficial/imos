@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
+from imos.models import OrchestratorResult
 from imos.orchestrator import IMOSOrchestrator
 
 
@@ -62,3 +63,45 @@ def test_orchestrator_fails_closed_instead_of_using_fixed_plan_for_unsupported_p
     assert result.metadata["completed"] is False
     assert result.metadata["reason"] == "unsupported_tool_calling_provider"
     assert "fixed-plan legacy router was not used" in result.final_response
+
+
+
+def test_orchestrator_honors_requested_model_adapter(monkeypatch) -> None:
+    primary = type("Model", (), {"name": "primary", "provider_name": "openai", "config": {}})()
+    secondary = type("Model", (), {"name": "secondary", "provider_name": "anthropic", "config": {}})()
+
+    class Registry:
+        def get_by_type(self, adapter_type: str):
+            return [primary, secondary] if adapter_type == "model" else []
+
+    selected = {}
+
+    class CapturingLoop:
+        def __init__(self, registry, model):
+            selected["model"] = model
+
+        @property
+        def supported(self):
+            return True
+
+        async def run(self, prompt, context=None):
+            return OrchestratorResult(
+                final_response="completed",
+                subtask_results=[],
+                metadata={"completed": True, "steps": 1},
+            )
+
+    import imos.agent_loop
+    monkeypatch.setattr(imos.agent_loop, "AgentLoop", CapturingLoop)
+
+    orchestrator = object.__new__(IMOSOrchestrator)
+    orchestrator.registry = Registry()
+    orchestrator.synthesis_adapter = primary
+    orchestrator.settings = {}
+    orchestrator.audit = FakeAudit()
+    orchestrator.context_manager = FakeContext()
+    orchestrator.router = ForbiddenLegacyRouter()
+
+    asyncio.run(orchestrator.run("Inspect the project.", context={"target_adapters": ["secondary"]}))
+
+    assert selected["model"] is secondary
