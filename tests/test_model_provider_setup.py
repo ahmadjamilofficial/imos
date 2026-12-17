@@ -62,3 +62,13 @@ def test_model_manager_persists_secret_only_in_keyring(monkeypatch, tmp_path) ->
     assert persisted[0]["api_key"] == ""
     loaded = model_manager.load_providers()
     assert loaded[0]["api_key"] == "secret-do-not-write"
+
+def test_generic_provider_adapter_uses_agent_loop_protocol() -> None:
+    from imos.adapters.models.generic_model_adapter import GenericModelAdapter
+
+    adapter = GenericModelAdapter(config={
+        "provider_label": "OpenRouter",
+        "model": "openai/gpt-4o-mini",
+        "base_url": "https://openrouter.ai/api/v1",
+    })
+    assert adapter.provider_name == "openai_compatible"
