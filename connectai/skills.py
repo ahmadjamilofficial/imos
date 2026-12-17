@@ -66,6 +66,8 @@ class SkillRegistry:
 
     def _load_persisted_trust(self) -> None:
         try:
+            if self.trusted_file.is_symlink():
+                return
             payload = json.loads(self.trusted_file.read_text(encoding="utf-8"))
             trusted = payload.get("trusted", {}) if isinstance(payload, dict) else {}
         except (OSError, ValueError, TypeError):
