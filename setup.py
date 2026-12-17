@@ -36,9 +36,10 @@ setup(
     ],
     entry_points={
         "console_scripts": [
-            "connect=ai_assistant:main",
-            "connectai=ai_assistant:main",
+            "connect=imos.cli:main",
+            "connectai=imos.cli:main",
             "imos=imos.cli:main",
+            "connect-legacy=ai_assistant:main",
         ],
     },
 )
