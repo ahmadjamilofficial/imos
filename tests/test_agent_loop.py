@@ -563,3 +563,30 @@ def test_agent_loop_cancels_an_inflight_model_request() -> None:
     result = asyncio.run(exercise())
     assert result.metadata["cancelled"] is True
     assert result.metadata["completed"] is False
+
+
+def test_agent_loop_offers_conversational_memory_management() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "imos_manage_memory" for item in schemas)
+    assert mapping["imos_manage_memory"] == ("__integration__", "memory")
+
+
+def test_conversational_memory_updates_require_approval_and_support_delete(tmp_path, monkeypatch) -> None:
+    from imos.context import IMOSContextManager
+
+    monkeypatch.setattr("imos.context.IMOS_HOME", tmp_path)
+    manager = IMOSContextManager()
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    args = {"action": "set", "key": "editor", "value": "Use VS Code."}
+    denied = asyncio.run(loop._execute_tool("__integration__", "memory", args, {"_memory_manager": manager}, {}))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert manager.list_memories() == []
+
+    saved = asyncio.run(loop._execute_tool("__integration__", "memory", args, {"_memory_manager": manager, "confirm": True}, {}))
+    assert saved.success is True
+    assert manager.get_memory("editor")["value"] == "Use VS Code."
+    deleted = asyncio.run(loop._execute_tool("__integration__", "memory", {"action": "delete", "key": "editor"}, {"_memory_manager": manager, "confirm": True}, {}))
+    assert deleted.success is True
+    assert deleted.output["conversation_history_unchanged"] is True
