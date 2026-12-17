@@ -102,3 +102,12 @@ Do not commit API keys, browser state, session data, or local runtime files. Sto
 
 - [MCP client integration](docs/mcp-integration.md) — stdio and Streamable HTTP servers, dynamic tool discovery, schema validation and permissions.
 - [Agentic runtime](docs/agentic-runtime.md) — model-driven execution, task persistence, cancellation and recovery.\n- [Browser integration](docs/browser-integration.md) — opt-in local Chromium CDP attachment and tab control.\n- [External agent integrations](docs/agentic-runtime.md#specialist-delegation) — configure and delegate to supported agent CLIs.\n- [Startup automation](docs/startup-automation.md) — reversible user-level app startup on Windows, macOS and Linux.
+- [Installation](docs/installation.md) — source setup and first run.
+- [Configuration](docs/configuration.md) — state locations, models and integration profiles.
+- [API providers](docs/api-providers.md) — cloud, local and compatible model setup.
+- [Agent development](docs/agent-development.md) — adapter and delegation architecture.
+- [CLI reference](docs/cli-reference.md) — command groups and intended use.
+- [Memory architecture](docs/memory-architecture.md) — user memories, session context and task journal.
+- [Security](docs/security.md) — credentials, permissions and untrusted integrations.
+- [Troubleshooting](docs/troubleshooting.md) — model, MCP, browser and desktop diagnostics.
+- [Development](docs/development.md) — tests, packaging and engineering workflow.
