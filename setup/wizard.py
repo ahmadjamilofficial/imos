@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import getpass
 import subprocess
 import sys
 from pathlib import Path
@@ -201,7 +202,7 @@ def _configure_custom_model(env_file: Path) -> dict[str, Any] | None:
     if not model_name.strip():
         return None
     defaults = get_provider_defaults(provider_type)
-    api_key = _ask("API key (Enter to skip): ")
+    api_key = getpass.getpass("API key (input hidden; Enter to skip): ").strip()
     base_url = _ask("Base URL (Enter for default): ", default=str(defaults.get("base_url", "")))
     payload = {
         "id": f"{provider_type}-{model_name.replace('/', '-')[:28]}",
@@ -221,8 +222,6 @@ def _configure_custom_model(env_file: Path) -> dict[str, Any] | None:
         print(f" Saved (test skipped/failed): {result.get('error', '')}")
     key_env, model_env = _provider_env_mapping(provider_type)
     updates: dict[str, str] = {}
-    if key_env and api_key:
-        updates[key_env] = api_key
     if model_env:
         updates[model_env] = model_name.strip()
     if updates:
@@ -291,9 +290,12 @@ def run_setup_wizard(project_root: Path, workspace: str | Path | None, forced: b
                 if field.get("required"):
                     prompt += " (required)"
                 prompt += ": "
-                entered = _ask(prompt, default=default)
-                if field.get("required") and not entered.strip():
+                if key == "api_key":
+                    entered = getpass.getpass(f"{prompt} (input hidden): ").strip() or default
+                else:
                     entered = _ask(prompt, default=default)
+                if field.get("required") and not entered.strip():
+                    entered = getpass.getpass(f"{prompt} (input hidden): ").strip() if key == "api_key" else _ask(prompt, default=default)
                 values[key] = entered.strip()
             api_key = values.get("api_key", "").strip()
             provider_data = {
@@ -320,12 +322,11 @@ def run_setup_wizard(project_root: Path, workspace: str | Path | None, forced: b
         defaults = get_provider_defaults(provider)
         model_cfg = dict(defaults)
         model_cfg.update(default_provider_payload)
+        model_cfg.pop("api_key", None)
         model_cfg["provider"] = default_provider_payload["type"]
         cfg["model"] = model_cfg
         key_env, model_env = _provider_env_mapping(provider)
         env_updates = {"AI_PROVIDER": default_provider_payload["type"]}
-        if key_env:
-            env_updates[key_env] = str(default_provider_payload.get("api_key", "")).strip()
         if model_env:
             env_updates[model_env] = str(default_provider_payload.get("model", "")).strip()
         _write_env(env_file, env_updates)
@@ -367,7 +368,7 @@ def run_setup_wizard(project_root: Path, workspace: str | Path | None, forced: b
     voice_provider, voice_label, voice_name = VOICE_CHOICES[voice_choice]
     voice_key = ""
     if voice_choice in {"1", "2"}:
-        voice_key = _ask("Enter API key (Enter to reuse Step 2 key): ", default=api_key)
+        voice_key = getpass.getpass("Enter separate voice API key (input hidden): ").strip()
     _write_env(
         env_file,
         {

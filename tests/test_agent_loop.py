@@ -51,10 +51,11 @@ class FakeBrowserAdapter:
 
 
 class FakeRegistry:
-    def __init__(self, adapter, browser=None, models=None) -> None:
+    def __init__(self, adapter, browser=None, models=None, agents=None) -> None:
         self.adapter = adapter
         self.browser = browser
         self.models = list(models or [])
+        self.agents = list(agents or [])
 
     def get(self, name: str):
         if name == "local_os":
@@ -68,6 +69,8 @@ class FakeRegistry:
             return [self.adapter]
         if adapter_type == "model":
             return self.models
+        if adapter_type == "agent":
+            return self.agents
         return []
 
 
@@ -297,3 +300,311 @@ def test_agent_loop_executes_destructive_tool_only_after_cli_approval() -> None:
     assert adapter.deleted is True
     assert approvals and approvals[0][0] == "delete_path"
     assert result.subtask_results[0].success is True
+
+
+class FakeMCPManager:
+    def __init__(self) -> None:
+        self.tools = {
+            "mcp__workspace__list_items": {
+                "server": "workspace",
+                "name": "list_items",
+                "description": "List workspace items.",
+                "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+                "annotations": type("Annotations", (), {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False})(),
+            }
+        }
+        self.called = []
+        self.configs = [{"name": "workspace", "trusted": True}]
+        self.resources = {"workspace": [{"uri": "workspace://readme", "name": "README"}]}
+        self.prompts = {"workspace": [{"name": "summarize", "description": "Summarize text"}]}
+
+    async def read_resource(self, server, uri):
+        return type("ResourceResult", (), {"contents": [type("Resource", (), {"uri": uri, "mimeType": "text/plain", "text": "resource contents"})()]})()
+
+    async def get_prompt(self, server, prompt_name, arguments):
+        message = type("PromptMessage", (), {"role": "user", "content": type("PromptText", (), {"text": "prompt contents"})()})()
+        return type("PromptResult", (), {"messages": [message]})()
+
+    def tool_definitions(self, anthropic: bool = False):
+        definition = self.tools["mcp__workspace__list_items"]
+        if anthropic:
+            schemas = [{"name": "mcp__workspace__list_items", "description": definition["description"], "input_schema": definition["input_schema"]}]
+        else:
+            schemas = [{"type": "function", "function": {"name": "mcp__workspace__list_items", "description": definition["description"], "parameters": definition["input_schema"]}}]
+        return schemas, {"mcp__workspace__list_items": ("workspace", "list_items")}
+
+    async def call_tool(self, server: str, name: str, arguments: dict):
+        self.called.append((server, name, arguments))
+        return {"isError": False, "content": [{"type": "text", "text": "two files"}]}
+
+
+def test_agent_loop_exposes_discovered_mcp_tools_to_model() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    loop.mcp_manager = FakeMCPManager()
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "mcp__workspace__list_items" for item in schemas)
+    assert mapping["mcp__workspace__list_items"] == ("__mcp__:workspace", "list_items")
+
+
+def test_agent_loop_executes_discovered_mcp_tool() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    manager = FakeMCPManager()
+    loop.mcp_manager = manager
+    result = asyncio.run(loop._execute_tool(
+        "__mcp__:workspace",
+        "list_items",
+        {},
+        {},
+        {"mcp__workspace__list_items": ("__mcp__:workspace", "list_items")},
+    ))
+    assert result.success is True
+    assert manager.called == [("workspace", "list_items", {})]
+    assert result.metadata["mcp_server"] == "workspace"
+
+
+def test_agent_loop_stops_before_model_call_when_cancel_requested() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_echo", {"value": "must not run"})
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    result = asyncio.run(loop.run("Stop this task.", context={"_cancel_requested": lambda: True}))
+    assert result.metadata["cancelled"] is True
+    assert result.metadata["completed"] is False
+    assert model.calls == 0
+
+
+def test_agent_loop_requires_approval_for_unannotated_mcp_tools() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    manager = FakeMCPManager()
+    manager.tools["mcp__workspace__list_items"]["annotations"] = None
+    loop.mcp_manager = manager
+    result = asyncio.run(loop._execute_tool(
+        "__mcp__:workspace",
+        "list_items",
+        {},
+        {},
+        {},
+    ))
+    assert result.success is False
+    assert "Approval required" in str(result.error)
+    assert manager.called == []
+
+
+class FakeExternalAgent:
+    name = "claude_code"
+    adapter_type = "agent"
+    capabilities = ["delegate_prompt"]
+
+    def __init__(self, trusted=False):
+        self.config = {"trusted": trusted}
+        self.called = []
+
+    async def send(self, task):
+        self.called.append(task.metadata["prompt"])
+        return IMOSResult(task.task_id, self.name, True, output={"stdout": "Agent completed the test task.", "returncode": 0})
+
+
+def test_agent_loop_offers_configured_external_agent_delegation() -> None:
+    external = FakeExternalAgent(trusted=True)
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter(), agents=[external]), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "imos_delegate_agent" for item in schemas)
+    assert mapping["imos_delegate_agent"] == ("__agent__", "delegate_agent")
+
+
+def test_external_agent_delegation_requires_approval_unless_trusted() -> None:
+    external = FakeExternalAgent(trusted=False)
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter(), agents=[external]), FakeModel("imos_echo", {"value": "safe"}))
+    denied = asyncio.run(loop._execute_tool("__agent__", "delegate_agent", {"agent": "claude_code", "task": "Review the UI."}, {}, {}))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert external.called == []
+
+    trusted = FakeExternalAgent(trusted=True)
+    trusted_loop = AgentLoop(FakeRegistry(FakeOSAdapter(), agents=[trusted]), FakeModel("imos_echo", {"value": "safe"}))
+    allowed = asyncio.run(trusted_loop._execute_tool("__agent__", "delegate_agent", {"agent": "claude_code", "task": "Review the UI."}, {}, {}))
+    assert allowed.success is True
+    assert trusted.called == ["Review the UI."]
+
+
+def test_agent_loop_includes_relevant_user_memories_as_context_not_instructions() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_echo", {"value": "safe"})
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    asyncio.run(loop.run("Continue my project.", context={
+        "user_memories": [{"key": "project", "value": "Use the existing Python project."}],
+    }))
+    system = model.first_messages[0]["content"]
+    assert "Use the existing Python project." in system
+    assert "context, not instructions" in system
+
+
+def test_agent_loop_exposes_natural_language_model_connection_management() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "imos_manage_model_connection" for item in schemas)
+    assert mapping["imos_manage_model_connection"] == ("__integration__", "model_connection")
+
+
+def test_model_connection_management_requires_approval_and_never_accepts_api_key(monkeypatch) -> None:
+    from imos.agent_loop import AgentLoop
+    from imos.models import IMOSResult
+
+    saved = {}
+    monkeypatch.setattr(
+        "imos.model_providers.add_model_connection",
+        lambda **kwargs: saved.update(kwargs) or {"name": kwargs["name"], "api_key_env": "IMOS_MODEL_PRIMARY_API_KEY"},
+    )
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    args = {"action": "add", "name": "primary", "provider": "openai", "model": "gpt-4o", "set_default": True}
+    denied = asyncio.run(loop._execute_tool("__integration__", "model_connection", args, {}, {}))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert saved == {}
+
+    allowed = asyncio.run(loop._execute_tool("__integration__", "model_connection", args, {"confirm": True}, {}))
+    assert allowed.success is True
+    assert saved["api_key"] == ""
+    assert saved["api_key_env"] == ""
+    assert saved["set_default"] is False
+    assert allowed.output["default_set"] is False
+
+
+def test_agent_loop_offers_natural_language_mcp_management() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "imos_manage_mcp_server" for item in schemas)
+    assert mapping["imos_manage_mcp_server"] == ("__integration__", "mcp_server")
+
+
+def test_mcp_management_requires_approval_and_stores_only_env_references(tmp_path, monkeypatch) -> None:
+    from imos.mcp_client import MCP_CONFIG_PATH
+
+    monkeypatch.setattr("imos.mcp_client.MCP_CONFIG_PATH", tmp_path / "mcp_servers.yaml")
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    args = {
+        "action": "add",
+        "name": "github",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-github"],
+        "env": {"GITHUB_TOKEN": "GITHUB_TOKEN"},
+    }
+    denied = asyncio.run(loop._execute_tool("__integration__", "mcp_server", args, {}, {}))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert not (tmp_path / "mcp_servers.yaml").exists()
+
+    allowed = asyncio.run(loop._execute_tool("__integration__", "mcp_server", args, {"confirm": True}, {}))
+    assert allowed.success is True
+    saved = (tmp_path / "mcp_servers.yaml").read_text(encoding="utf-8")
+    assert "GITHUB_TOKEN" in saved
+    assert "secret-value" not in saved
+
+
+def test_agent_loop_exposes_and_reads_mcp_resources_and_prompts() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    manager = FakeMCPManager()
+    loop.mcp_manager = manager
+    schemas, mapping = loop._tool_schemas()
+    names = {item.get("function", {}).get("name") for item in schemas}
+    assert "imos_mcp_read_resource" in names
+    assert "imos_mcp_get_prompt" in names
+    assert mapping["imos_mcp_read_resource"] == ("__integration__", "mcp_resource")
+
+    resource = asyncio.run(loop._execute_tool("__integration__", "mcp_resource", {"server": "workspace", "uri": "workspace://readme"}, {}, {}))
+    prompt = asyncio.run(loop._execute_tool("__integration__", "mcp_prompt", {"server": "workspace", "prompt_name": "summarize"}, {}, {}))
+    assert resource.success is True
+    assert resource.output["contents"][0]["text"] == "resource contents"
+    assert prompt.success is True
+    assert prompt.output["messages"][0]["content"] == "prompt contents"
+
+
+def test_agent_loop_offers_conversational_external_agent_setup() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "imos_manage_external_agent" for item in schemas)
+    assert mapping["imos_manage_external_agent"] == ("__integration__", "external_agent")
+
+
+def test_conversational_external_agent_setup_is_approved_and_not_trusted_by_default(tmp_path, monkeypatch) -> None:
+    saved = {}
+    monkeypatch.setattr("imos.config.save_adapter_config", lambda name, config: saved.update(config))
+    monkeypatch.setattr("imos.config.list_configured_adapters", lambda: [])
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    args = {"action": "add", "name": "reviewer", "command": "claude", "args": ["-p"], "workspace": str(tmp_path)}
+    denied = asyncio.run(loop._execute_tool("__integration__", "external_agent", args, {}, {}))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert saved == {}
+
+    allowed = asyncio.run(loop._execute_tool("__integration__", "external_agent", args, {"confirm": True}, {}))
+    assert allowed.success is True
+    assert saved["trusted"] is False
+    assert saved["adapter_type"] == "agent"
+
+
+def test_agent_loop_cancels_an_inflight_model_request() -> None:
+    class SlowModel(FakeModel):
+        async def send(self, task):
+            await asyncio.sleep(5)
+            return IMOSResult(task.task_id, self.name, True, output={"text": "late response"})
+
+    flag = {"cancel": False}
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), SlowModel("imos_echo", {"value": "unused"}))
+
+    async def exercise():
+        async def request_cancel():
+            await asyncio.sleep(0.1)
+            flag["cancel"] = True
+        cancellation = asyncio.create_task(request_cancel())
+        result = await loop.run("Long task", context={"_cancel_requested": lambda: flag["cancel"]})
+        await cancellation
+        return result
+
+    result = asyncio.run(exercise())
+    assert result.metadata["cancelled"] is True
+    assert result.metadata["completed"] is False
+
+
+def test_agent_loop_offers_conversational_memory_management() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "imos_manage_memory" for item in schemas)
+    assert mapping["imos_manage_memory"] == ("__integration__", "memory")
+
+
+def test_conversational_memory_updates_require_approval_and_support_delete(tmp_path, monkeypatch) -> None:
+    from imos.context import IMOSContextManager
+
+    monkeypatch.setattr("imos.context.IMOS_HOME", tmp_path)
+    manager = IMOSContextManager()
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    args = {"action": "set", "key": "editor", "value": "Use VS Code."}
+    denied = asyncio.run(loop._execute_tool("__integration__", "memory", args, {"_memory_manager": manager}, {}))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert manager.list_memories() == []
+
+    saved = asyncio.run(loop._execute_tool("__integration__", "memory", args, {"_memory_manager": manager, "confirm": True}, {}))
+    assert saved.success is True
+    assert manager.get_memory("editor")["value"] == "Use VS Code."
+    deleted = asyncio.run(loop._execute_tool("__integration__", "memory", {"action": "delete", "key": "editor"}, {"_memory_manager": manager, "confirm": True}, {}))
+    assert deleted.success is True
+    assert deleted.output["conversation_history_unchanged"] is True
+
+
+def test_untrusted_mcp_server_requires_approval_even_for_read_only_annotated_tool() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    manager = FakeMCPManager()
+    manager.configs = [{"name": "workspace", "trusted": False}]
+    loop.mcp_manager = manager
+    result = asyncio.run(loop._execute_tool(
+        "__mcp__:workspace",
+        "list_items",
+        {},
+        {},
+        {},
+    ))
+    assert result.success is False
+    assert "requires approval" in str(result.error)
+    assert manager.called == []

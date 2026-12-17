@@ -46,6 +46,19 @@ imos models
 imos self-test
 ```
 
+Manage multiple cloud or local models without changing the application code:
+
+```bash
+imos model add primary --provider openai --model gpt-4o --default
+imos model add local-qwen --provider ollama --model qwen2.5 --base-url http://localhost:11434/v1
+imos model add my-server --provider custom --model my-model --base-url http://localhost:8000/v1
+imos model list
+imos model test primary
+imos model use local-qwen
+```
+
+Supported presets include OpenAI, Anthropic, Groq, OpenRouter, DeepSeek, Mistral, Together AI, Fireworks AI, Gemini's OpenAI-compatible endpoint, Ollama, LM Studio, vLLM, and custom OpenAI-compatible servers. Credentials entered interactively are stored through the operating-system keychain; alternatively, provide an environment-variable name with `--api-key-env`. Do not put secrets in command-line arguments.
+
 Start an interactive session:
 
 ```bash
@@ -83,3 +96,18 @@ Do not commit API keys, browser state, session data, or local runtime files. Sto
 - [Architecture and integration notes](IMOS_README.md)
 - [CI workflow](.github/workflows/ci.yml)
 - [Windows smoke workflow](.github/workflows/windows-smoke.yml)
+
+
+## Integrations
+
+- [MCP client integration](docs/mcp-integration.md) — stdio and Streamable HTTP servers, dynamic tool discovery, schema validation and permissions.
+- [Agentic runtime](docs/agentic-runtime.md) — model-driven execution, task persistence, cancellation and recovery.\n- [Browser integration](docs/browser-integration.md) — opt-in local Chromium CDP attachment and tab control.\n- [External agent integrations](docs/agentic-runtime.md#specialist-delegation) — configure and delegate to supported agent CLIs.\n- [Startup automation](docs/startup-automation.md) — reversible user-level app startup on Windows, macOS and Linux.
+- [Installation](docs/installation.md) — source setup and first run.
+- [Configuration](docs/configuration.md) — state locations, models and integration profiles.
+- [API providers](docs/api-providers.md) — cloud, local and compatible model setup.
+- [Agent development](docs/agent-development.md) — adapter and delegation architecture.
+- [CLI reference](docs/cli-reference.md) — command groups and intended use.
+- [Memory architecture](docs/memory-architecture.md) — user memories, session context and task journal.
+- [Security](docs/security.md) — credentials, permissions and untrusted integrations.
+- [Troubleshooting](docs/troubleshooting.md) — model, MCP, browser and desktop diagnostics.
+- [Development](docs/development.md) — tests, packaging and engineering workflow.

@@ -110,14 +110,22 @@ class AdapterRegistry:
 
         adapter_config = dict(config)
         adapter_config.update(get_adapter_config(config["name"]))
+        if adapter_config.get("adapter_type") == "model" and (adapter_config.get("api_key_env") or adapter_config.get("keyring_name")):
+            from imos.model_providers import resolve_model_secret
+            resolved_secret = resolve_model_secret(adapter_config)
+            if resolved_secret:
+                adapter_config["api_key"] = resolved_secret
         adapter = cls(name=config["name"], config=adapter_config)
         if not isinstance(adapter, IMOSAdapter):
             raise TypeError(f"{class_name} is not an IMOSAdapter")
         return adapter
 
     def _default_module_path(self, adapter_type: str, normalized: str) -> str | None:
+        if adapter_type == "model" and normalized == "openai_compatible":
+            return "imos.adapters.models.generic_model_adapter"
         mapping = {
             "model": f"imos.adapters.models.{normalized}_adapter",
+            "agent": "imos.adapters.agents.cli_agent_adapter",
             "ide": f"imos.adapters.ides.{normalized}_adapter",
             "messaging": f"imos.adapters.messaging.{normalized}_adapter",
             "meeting": f"imos.adapters.meetings.{normalized}_adapter",
@@ -131,12 +139,17 @@ class AdapterRegistry:
         return mapping.get(adapter_type)
 
     def _default_class_name(self, normalized: str) -> str:
+        if normalized == "openai_compatible":
+            return "GenericModelAdapter"
+        if normalized == "generic_cli":
+            return "CliAgentAdapter"
         return "".join(part.capitalize() for part in normalized.split("_")) + "Adapter"
 
     def available_catalog(self) -> list[dict[str, str]]:
         root = Path(__file__).resolve().parent / "adapters"
         sections = {
             "models": "model",
+            "agents": "agent",
             "ides": "ide",
             "messaging": "messaging",
             "meetings": "meeting",

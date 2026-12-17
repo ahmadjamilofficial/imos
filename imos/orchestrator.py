@@ -48,6 +48,11 @@ class IMOSOrchestrator:
             key: value for key, value in context.items()
             if not key.startswith("_") and not callable(value)
         }
+        memory_retriever = getattr(self.context_manager, "retrieve_memories", None)
+        relevant_memories = memory_retriever(user_prompt) if callable(memory_retriever) else []
+        context["_memory_manager"] = self.context_manager
+        if relevant_memories:
+            context["user_memories"] = relevant_memories
         self.audit.append("imos_prompt", user_prompt, {"context": persisted_context})
         if self._is_high_risk(user_prompt) and not context.get("confirm"):
             approval_callback = context.get("_request_confirmation")

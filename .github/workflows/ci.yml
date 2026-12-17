@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -30,6 +30,14 @@ jobs:
         run: python -m compileall -q imos gateway_runtime core
       - name: Verify CLI entrypoint
         run: python -m imos.cli --help
+      - name: Verify new runtime management commands
+        run: |
+          imos mcp --help
+          imos model --help
+          imos browser --help
+          imos agents --help
+          imos tasks --help
+          imos automation startup --help
       - name: Build distributable wheel
         run: python -m pip wheel . --no-deps --wheel-dir dist
       - name: Install built wheel and verify installed CLI
@@ -43,5 +51,33 @@ jobs:
           name: imos-wheel
           path: dist/*.whl
           if-no-files-found: error
+      - name: Verify memory secret safeguards
+        run: python -m pytest tests/test_context_memory.py -q
+      - name: Verify conversational integration management
+        run: python -m pytest tests/test_agent_loop.py -q
+      - name: Verify credential reference safeguards
+        run: python -m pytest tests/test_model_provider_setup.py tests/test_mcp_client.py -q
+      - name: Verify dynamic MCP resource and prompt tools
+        run: python -m pytest tests/test_agent_loop.py tests/test_mcp_client.py -q
+      - name: Verify conversational integration tools
+        run: python -m pytest tests/test_agent_loop.py -q
+      - name: Verify orchestrator compatibility and approval behavior
+        run: python -m pytest tests/test_orchestrator_agentic.py tests/test_agent_loop.py -q
+      - name: Verify external agent process isolation and Windows command quoting
+        run: python -m pytest tests/test_cli_agent_adapter.py tests/test_process_env.py -q
+      - name: Verify credential-aware model switching
+        run: python -m pytest tests/test_agent_loop.py tests/test_model_provider_setup.py -q
+      - name: Verify active task cancellation checkpoints
+        run: python -m pytest tests/test_agent_loop.py tests/test_task_store.py -q
+      - name: Verify latest cross-platform startup and agent management changes
+        run: python -m pytest tests/test_startup.py tests/test_agent_loop.py -q
+      - name: Verify conversational memory management
+        run: python -m pytest tests/test_agent_loop.py tests/test_context_memory.py -q
+      - name: Verify real stdio and Streamable HTTP MCP transports
+        run: python -m pytest tests/test_mcp_client.py -q
+      - name: Verify MCP trust boundaries and conversational memory controls
+        run: python -m pytest tests/test_agent_loop.py tests/test_mcp_client.py tests/test_context_memory.py -q
+      - name: Run focused agent, MCP, browser, startup, and recovery tests
+        run: python -m pytest tests/test_cli_agent_adapter.py tests/test_process_env.py tests/test_context_memory.py tests/test_agent_loop.py tests/test_browser_adapter.py tests/test_mcp_client.py tests/test_startup.py tests/test_task_store.py tests/test_session_runtime.py -q
       - name: Run the complete repository test suite
         run: python -m pytest -q

@@ -9,6 +9,7 @@ from imos.models import IMOSResult, IMOSTask
 class IMOSAdapter(abc.ABC):
     allowed_adapter_types = {
         "model",
+        "agent",
         "ide",
         "messaging",
         "meeting",

@@ -392,11 +392,25 @@ def adapters_add(adapter_type: str, name: str, provider: str | None, model: str 
     model = model if model is not None else click.prompt("Model (optional)", default="", show_default=False)
     api_key = api_key if api_key is not None else click.prompt("API key (optional)", default="", hide_input=True, show_default=False)
     base_url = base_url if base_url is not None else click.prompt("Base URL (optional)", default="", show_default=False)
+    if adapter_type == "model":
+        from imos.model_providers import add_model_connection
+        try:
+            saved = add_model_connection(
+                name=name,
+                provider=provider,
+                model=model,
+                base_url=base_url,
+                api_key=api_key,
+            )
+        except (RuntimeError, ValueError) as exc:
+            raise click.ClickException(str(exc)) from exc
+        click.echo(json.dumps(saved, indent=2))
+        return
     config = {"name": name, "adapter_type": adapter_type, "provider": provider}
     if model:
         config["model"] = model
     if api_key:
-        config["api_key"] = api_key
+        raise click.ClickException("Secrets are not stored in adapter YAML. Configure credentials through the OS keychain or an environment variable.")
     if base_url:
         config["base_url"] = base_url
     save_adapter_config(name, config)
@@ -424,6 +438,89 @@ def adapters_remove(name: str) -> None:
     click.echo(f"Removed adapter {name}")
 
 
+@cli.group("model", invoke_without_command=True)
+@click.pass_context
+def model_group(ctx: click.Context) -> None:
+    """Manage primary, specialist, hosted, and local AI model connections."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@model_group.command("add")
+@click.argument("name")
+@click.option("--provider", default="custom", help="Provider preset: openai, anthropic, groq, openrouter, deepseek, gemini, ollama, lmstudio, vllm, custom.")
+@click.option("--model", "model_id", default=None, help="Exact model/deployment ID.")
+@click.option("--base-url", default=None, help="API endpoint for compatible or self-hosted servers.")
+@click.option("--api-key-env", default="", help="Environment variable containing the API key.")
+@click.option("--api-key", default=None, help="Avoid this option in shell history; interactive hidden prompt is safer.")
+@click.option("--default", "set_default", is_flag=True, help="Use this model as IMOS's default reasoning/synthesis model.")
+def model_add(name: str, provider: str, model_id: str | None, base_url: str | None, api_key_env: str, api_key: str | None, set_default: bool) -> None:
+    from imos.model_providers import PROVIDER_PRESETS, add_model_connection
+    preset = PROVIDER_PRESETS.get(provider.strip().lower(), PROVIDER_PRESETS["custom"])
+    selected_model = model_id or click.prompt("Model ID", default=preset["model"] or "")
+    endpoint = base_url if base_url is not None else preset["base_url"]
+    if preset["adapter"] == "openai_compatible" and not endpoint:
+        endpoint = click.prompt("API base URL")
+    selected_key = api_key
+    if selected_key is None and provider not in {"ollama", "lmstudio", "vllm"} and not api_key_env:
+        selected_key = click.prompt("API key (leave blank to use the configured environment variable)", default="", hide_input=True, show_default=False)
+    try:
+        saved = add_model_connection(name, provider, selected_model, endpoint, selected_key or "", api_key_env, set_default)
+    except (RuntimeError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(saved, indent=2))
+
+
+@model_group.command("list")
+def model_list() -> None:
+    from imos.model_providers import model_connection_status
+    click.echo(json.dumps(model_connection_status(), indent=2))
+
+
+@model_group.command("test")
+@click.argument("name")
+def model_test(name: str) -> None:
+    async def _test():
+        registry = AdapterRegistry()
+        await registry.auto_discover()
+        adapter = registry.get(name)
+        if adapter is None:
+            raise click.ClickException(f"Model connection not found: {name}")
+        healthy = await adapter.health_check()
+        click.echo(json.dumps({"name": name, "provider": getattr(adapter, "provider_name", ""), "model": adapter.config.get("model"), "healthy": healthy}, indent=2))
+        if not healthy:
+            raise click.ClickException("Model connection test failed. Check the endpoint, model ID, credentials, and provider availability.")
+    asyncio.run(_test())
+
+
+@model_group.command("use")
+@click.argument("name")
+def model_use(name: str) -> None:
+    from imos.config import load_connections_config, save_settings
+    if not any(row.get("name") == name and row.get("adapter_type") == "model" for row in list_configured_adapters()):
+        raise click.ClickException(f"Configured model not found: {name}")
+    settings = load_connections_config().get("settings", {})
+    settings["default_model"] = name
+    settings["result_synthesis_model"] = name
+    save_settings(settings)
+    click.echo(f"Default model set to {name}")
+
+
+@model_group.command("remove")
+@click.argument("name")
+def model_remove(name: str) -> None:
+    from imos.model_providers import model_connection_status
+    if not any(row.get("name") == name for row in model_connection_status()):
+        raise click.ClickException(f"Configured model not found: {name}")
+    remove_adapter_config(name)
+    try:
+        import keyring
+        keyring.delete_password("imos.model", name)
+    except Exception:
+        pass
+    click.echo(f"Removed model connection {name}")
+
+
 @cli.command()
 def history() -> None:
     async def _history():
@@ -431,6 +528,62 @@ def history() -> None:
         click.echo(json.dumps(orchestrator.context_manager.recent_history(50), indent=2))
 
     asyncio.run(_history())
+
+
+@cli.group("tasks", invoke_without_command=True)
+@click.pass_context
+def tasks_group(ctx: click.Context) -> None:
+    """Inspect and resume persistent IMOS tasks."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@tasks_group.command("list")
+@click.option("--limit", default=30, type=click.IntRange(1, 200))
+@click.option("--session", "session_id", default=None)
+def tasks_list(limit: int, session_id: str | None) -> None:
+    async def _list():
+        runtime = await _build_runtime()
+        click.echo(json.dumps(runtime.list_tasks(limit=limit, session_id=session_id), indent=2, default=str))
+    asyncio.run(_list())
+
+
+@tasks_group.command("show")
+@click.argument("task_id")
+def tasks_show(task_id: str) -> None:
+    async def _show():
+        runtime = await _build_runtime()
+        result = runtime.task_status(task_id)
+        if result is None:
+            raise click.ClickException(f"Task not found: {task_id}")
+        click.echo(json.dumps(result, indent=2, default=str))
+    asyncio.run(_show())
+
+
+@tasks_group.command("cancel")
+@click.argument("task_id")
+def tasks_cancel(task_id: str) -> None:
+    from imos.config import IMOS_HOME
+    from imos.task_store import TaskJournal
+    journal = TaskJournal(IMOS_HOME / "tasks.sqlite3")
+    if not journal.request_cancel(task_id):
+        raise click.ClickException("Task is not running or does not exist.")
+    click.echo(f"Cancellation requested for task {task_id}. The active agent will stop at its next safe checkpoint.")
+
+
+@tasks_group.command("resume")
+@click.argument("task_id")
+def tasks_resume(task_id: str) -> None:
+    async def _resume():
+        runtime = await _build_runtime()
+        result = await runtime.resume_task(task_id, context={"_request_confirmation": _request_action_approval})
+        click.echo(result.final_response)
+        if result.metadata.get("task_id"):
+            click.echo(f"New task record: {result.metadata['task_id']}")
+    try:
+        asyncio.run(_resume())
+    except (KeyError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 @cli.group(invoke_without_command=True)
@@ -523,9 +676,53 @@ def audit(limit: int) -> None:
     click.echo(json.dumps(_runtime_audit_logger().tail(limit), indent=2))
 
 
-@cli.command()
-@click.option("--limit", default=20, type=int, help="Memory items to show")
-def memory(limit: int) -> None:
+@cli.group("memory", invoke_without_command=True)
+@click.option("--limit", default=20, type=int, help="Recent conversation history items to show")
+@click.pass_context
+def memory_group(ctx: click.Context, limit: int) -> None:
+    """Inspect and manage user-approved persistent memories."""
+    if ctx.invoked_subcommand is None:
+        click.echo(json.dumps(IMOSContextManager().recent_history(limit), indent=2))
+
+
+@memory_group.command("list")
+def memory_list() -> None:
+    click.echo(json.dumps(IMOSContextManager().list_memories(), indent=2))
+
+
+@memory_group.command("get")
+@click.argument("key")
+def memory_get(key: str) -> None:
+    value = IMOSContextManager().get_memory(key)
+    if value is None:
+        raise click.ClickException(f"Memory not found: {key}")
+    click.echo(json.dumps({"key": key, **value}, indent=2))
+
+
+@memory_group.command("set")
+@click.argument("key")
+@click.argument("value")
+def memory_set(key: str, value: str) -> None:
+    try:
+        result = IMOSContextManager().set_memory(key, value)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(result, indent=2))
+
+
+@memory_group.command("delete")
+@click.argument("key")
+def memory_delete(key: str) -> None:
+    if not click.confirm(f"Delete saved memory '{key}'?", default=False):
+        raise click.ClickException("No memory was deleted.")
+    if not IMOSContextManager().delete_memory(key):
+        raise click.ClickException(f"Memory not found: {key}")
+    click.echo(f"Deleted memory: {key}")
+
+
+@memory_group.command("history")
+@click.option("--limit", default=20, type=click.IntRange(1, 200))
+def memory_history(limit: int) -> None:
     click.echo(json.dumps(IMOSContextManager().recent_history(limit), indent=2))
 
 
@@ -736,6 +933,197 @@ def context_handoff(target: str, session_name: str, context_path: str | None) ->
     click.echo(json.dumps({"target": target, "capsule": str(capsule_path), "handoff_path": str(handoff_path)}, indent=2))
 
 
+@cli.group("automation", invoke_without_command=True)
+@click.pass_context
+def automation_group(ctx: click.Context) -> None:
+    """Manage persistent, user-level automations."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@automation_group.group("startup", invoke_without_command=True)
+@click.pass_context
+def startup_group(ctx: click.Context) -> None:
+    """Manage applications launched at user login."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@startup_group.command("add")
+@click.argument("name")
+@click.option("--command", "command_name", required=True)
+@click.option("--arg", "args", multiple=True)
+@click.option("--cwd", default=None)
+@click.option("--url", default=None, help="Optional HTTP(S) URL to open after the app responds.")
+@click.option("--wait-seconds", default=60, type=click.IntRange(0, 300))
+def startup_add(name: str, command_name: str, args: tuple[str, ...], cwd: str | None, url: str | None, wait_seconds: int) -> None:
+    from imos.startup import StartupManager
+    if not click.confirm("Create a user-level login startup entry for this command?", default=False):
+        raise click.ClickException("No startup entry was created.")
+    try:
+        result = StartupManager().create(name, command_name, list(args), cwd=cwd, url=url, wait_seconds=wait_seconds)
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(result, indent=2))
+
+
+@startup_group.command("list")
+def startup_list() -> None:
+    from imos.startup import StartupManager
+    click.echo(json.dumps(StartupManager().list(), indent=2))
+
+
+@startup_group.command("remove")
+@click.argument("name")
+def startup_remove(name: str) -> None:
+    from imos.startup import StartupManager
+    if not click.confirm(f"Remove the user-level startup entry '{name}'?", default=False):
+        raise click.ClickException("No startup entry was removed.")
+    if not StartupManager().remove(name):
+        raise click.ClickException(f"Startup entry not found: {name}")
+    click.echo(f"Removed startup entry: {name}")
+
+
+@cli.group("agents", invoke_without_command=True)
+@click.pass_context
+def agents_group(ctx: click.Context) -> None:
+    """Configure external AI agent command-line integrations."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@agents_group.command("add")
+@click.argument("name")
+@click.option("--command", "command_name", required=True, help="Agent executable, for example claude or agent.")
+@click.option("--arg", "args", multiple=True, help="Fixed argument passed before the task prompt; repeat as needed.")
+@click.option("--workspace", default=".", show_default=True)
+@click.option("--prompt-mode", type=click.Choice(["argument", "stdin"]), default="argument")
+@click.option("--timeout", "timeout_seconds", default=300, type=click.IntRange(10, 1800))
+@click.option("--env", "env_refs", multiple=True, help="Map CHILD_NAME=EXISTING_ENV_VAR; secrets are not inherited automatically.")
+@click.option("--trusted", is_flag=True, help="Allow this configured CLI to execute delegated tasks without per-task approval.")
+def agents_add(name: str, command_name: str, args: tuple[str, ...], workspace: str, prompt_mode: str, timeout_seconds: int, env_refs: tuple[str, ...], trusted: bool) -> None:
+    env_mapping = {}
+    for value in env_refs:
+        if "=" not in value:
+            raise click.ClickException("Environment mappings must use CHILD_NAME=EXISTING_ENV_VAR.")
+        child_name, env_name = value.split("=", 1)
+        env_mapping[child_name.strip()] = env_name.strip()
+    from imos.process_env import build_child_environment
+    try:
+        build_child_environment(env_mapping)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    save_adapter_config(name, {
+        "name": name,
+        "adapter_type": "agent",
+        "provider": "generic_cli",
+        "module": "imos.adapters.agents.cli_agent_adapter",
+        "class_name": "CliAgentAdapter",
+        "command": command_name,
+        "args": list(args),
+        "workspace": str(Path(workspace).expanduser().resolve()),
+        "prompt_mode": prompt_mode,
+        "timeout_seconds": timeout_seconds,
+        "env": env_mapping,
+        "trusted": trusted,
+        "auto_connect": True,
+    })
+    click.echo(json.dumps({
+        "name": name,
+        "command": command_name,
+        "workspace": str(Path(workspace).expanduser().resolve()),
+        "trusted": trusted,
+        "approval_required": not trusted,
+    }, indent=2))
+
+
+@agents_group.command("list")
+def agents_list() -> None:
+    rows = [
+        {key: value for key, value in item.items() if key not in {"env", "api_key"}}
+        for item in list_configured_adapters()
+        if item.get("adapter_type") == "agent"
+    ]
+    click.echo(json.dumps(rows, indent=2))
+
+
+@agents_group.command("test")
+@click.argument("name")
+def agents_test(name: str) -> None:
+    async def _test():
+        registry = AdapterRegistry()
+        await registry.auto_discover()
+        adapter = registry.get(name)
+        if adapter is None or adapter.adapter_type != "agent":
+            raise click.ClickException(f"Configured external agent not found: {name}")
+        healthy = await adapter.health_check()
+        click.echo(json.dumps({"name": name, "command": adapter.command, "installed": healthy, "workspace": adapter.workspace}, indent=2))
+        if not healthy:
+            raise click.ClickException("Agent CLI executable was not found on PATH.")
+    asyncio.run(_test())
+
+
+@agents_group.command("remove")
+@click.argument("name")
+def agents_remove(name: str) -> None:
+    rows = [item for item in list_configured_adapters() if item.get("name") == name and item.get("adapter_type") == "agent"]
+    if not rows:
+        raise click.ClickException(f"Configured external agent not found: {name}")
+    remove_adapter_config(name)
+    click.echo(f"Removed external agent configuration: {name}")
+
+
+@cli.group("browser", invoke_without_command=True)
+@click.pass_context
+def browser_group(ctx: click.Context) -> None:
+    """Manage the authorized local browser connection."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@browser_group.command("attach")
+@click.option("--cdp-url", default="http://127.0.0.1:9222", show_default=True)
+def browser_attach(cdp_url: str) -> None:
+    from imos.adapters.webapps.browser_adapter import BrowserAdapter
+    try:
+        BrowserAdapter._validate_cdp_endpoint(cdp_url)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    save_adapter_config("local_browser", {
+        "name": "local_browser",
+        "adapter_type": "webapp",
+        "provider": "browser",
+        "module": "imos.adapters.webapps.browser_adapter",
+        "class_name": "BrowserAdapter",
+        "cdp_url": cdp_url,
+        "BROWSER_TYPE": "chromium",
+        "auto_connect": False,
+    })
+    click.echo(json.dumps({"configured": True, "cdp_url": cdp_url, "note": "The endpoint must be a local Chromium debugging port. The browser must be started with remote debugging enabled."}, indent=2))
+
+
+@browser_group.command("detach")
+def browser_detach() -> None:
+    remove_adapter_config("local_browser")
+    click.echo("Removed the local browser attachment configuration. The default IMOS-managed browser will be used.")
+
+
+@browser_group.command("tabs")
+def browser_tabs() -> None:
+    async def _tabs():
+        registry = AdapterRegistry()
+        await registry.auto_discover()
+        adapter = registry.get("local_browser")
+        if adapter is None:
+            raise click.ClickException("Browser adapter is unavailable.")
+        try:
+            result = await adapter.list_tabs()
+            click.echo(json.dumps(result, indent=2))
+        finally:
+            await adapter.disconnect()
+    asyncio.run(_tabs())
+
+
 @cli.group(invoke_without_command=True)
 @click.pass_context
 def mcp(ctx: click.Context) -> None:
@@ -746,6 +1134,88 @@ def mcp(ctx: click.Context) -> None:
 @mcp.command("install")
 def mcp_install() -> None:
     click.echo(json.dumps(install_mcp_configs(), indent=2))
+
+
+@mcp.command("add")
+@click.argument("name")
+@click.option("--transport", type=click.Choice(["stdio", "http"]), default="stdio", show_default=True)
+@click.option("--command", "command_name", default=None, help="Executable for a stdio server.")
+@click.option("--arg", "args", multiple=True, help="Argument for a stdio server; repeat as needed.")
+@click.option("--url", default=None, help="URL for a Streamable HTTP MCP server.")
+@click.option("--cwd", default=None, help="Working directory for a stdio server.")
+@click.option("--env", "env_refs", multiple=True, help="Pass NAME=ENV_VAR to map a child-process variable to an existing environment variable.")
+@click.option("--header-env", "header_refs", multiple=True, help="Pass HEADER=ENV_VAR for HTTP authentication without storing the secret.")
+@click.option("--trusted", is_flag=True, help="Trust this MCP server; annotated read-only tools may run without per-call approval.")
+def mcp_add(name: str, transport: str, command_name: str | None, args: tuple[str, ...], url: str | None, cwd: str | None, env_refs: tuple[str, ...], header_refs: tuple[str, ...], trusted: bool) -> None:
+    from imos.mcp_client import save_mcp_server
+    def parse_refs(values: tuple[str, ...]) -> dict[str, str]:
+        output = {}
+        for value in values:
+            if "=" not in value:
+                raise click.ClickException("Environment mappings must use NAME=ENV_VAR.")
+            key, env_name = value.split("=", 1)
+            if not key.strip() or not env_name.strip():
+                raise click.ClickException("Environment mappings must contain both names.")
+            output[key.strip()] = env_name.strip()
+        return output
+    config = {"name": name, "transport": transport, "command": command_name, "args": list(args), "url": url, "cwd": cwd, "env": parse_refs(env_refs), "headers_env": parse_refs(header_refs), "trusted": trusted}
+    try:
+        saved = save_mcp_server(config)
+    except (ValueError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(saved, indent=2))
+
+
+@mcp.command("list")
+def mcp_list() -> None:
+    from imos.mcp_client import load_mcp_servers
+    rows = []
+    for item in load_mcp_servers():
+        rows.append({key: value for key, value in item.items() if key not in {"env", "headers", "headers_env"}} | {
+            "credential_env_refs": sorted(set((item.get("env") or {}).values()) | set((item.get("headers_env") or {}).values()))
+        })
+    click.echo(json.dumps(rows, indent=2))
+
+
+@mcp.command("remove")
+@click.argument("name")
+def mcp_remove(name: str) -> None:
+    from imos.mcp_client import remove_mcp_server
+    if not remove_mcp_server(name):
+        raise click.ClickException(f"MCP server not found: {name}")
+    click.echo(f"Removed MCP server configuration: {name}")
+
+
+@mcp.command("test")
+@click.argument("name")
+def mcp_test(name: str) -> None:
+    from imos.mcp_client import MCPClientManager, load_mcp_servers
+    config = next((row for row in load_mcp_servers() if row.get("name") == name), None)
+    if config is None:
+        raise click.ClickException(f"MCP server not found: {name}")
+    async def _test():
+        async with MCPClientManager(configs=[config]) as manager:
+            status = next((row for row in manager.list_status() if row["name"] == name), {"name": name, "connected": False, "error": "No status returned"})
+            click.echo(json.dumps(status, indent=2))
+            if not status.get("connected"):
+                raise click.ClickException(f"MCP connection failed: {status.get('error', 'unknown error')}")
+    asyncio.run(_test())
+
+
+@mcp.command("tools")
+@click.argument("name", required=False)
+def mcp_tools(name: str | None) -> None:
+    from imos.mcp_client import MCPClientManager, load_mcp_servers
+    configs = [row for row in load_mcp_servers() if not name or row.get("name") == name]
+    async def _list():
+        async with MCPClientManager(configs=configs) as manager:
+            click.echo(json.dumps([
+                {"server": item["server"], "name": item["name"], "description": item["description"], "input_schema": item["input_schema"]}
+                for item in manager.tools.values()
+            ], indent=2))
+            if name and not any(row.get("name") == name and row.get("connected") for row in manager.list_status()):
+                raise click.ClickException(f"No tools discovered; check the connection for {name}.")
+    asyncio.run(_list())
 
 
 @cli.command()

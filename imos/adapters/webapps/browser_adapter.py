@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from urllib.parse import urlparse
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,10 @@ class BrowserAdapter(BaseWebAdapter):
             config=config,
             capabilities=[
                 "navigate",
+                "list_tabs",
+                "switch_tab",
+                "new_tab",
+                "close_tab",
                 "click",
                 "fill",
                 "submit",
@@ -38,16 +43,38 @@ class BrowserAdapter(BaseWebAdapter):
         self.context = None
         self.page = None
         self.recorded_actions: list[dict[str, Any]] = []
+        self.cdp_url = str((config or {}).get("cdp_url") or (config or {}).get("CDP_URL") or "").strip()
+        self._attached_to_existing_browser = False
+        self._created_attached_context = False
+
+    @staticmethod
+    def _validate_cdp_endpoint(endpoint: str) -> str:
+        parsed = urlparse(endpoint)
+        if parsed.scheme not in {"http", "https"} or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+            raise ValueError("CDP attachment is restricted to a loopback browser debugging endpoint.")
+        return endpoint
 
     async def connect(self) -> bool:
         from playwright.async_api import async_playwright
 
         self.playwright = await async_playwright().start()
-        launcher = getattr(self.playwright, self.browser_type)
-        self.browser = await launcher.launch(headless=self.headless)
-        context_args = {"storage_state": str(self.storage_path)} if self.storage_path.exists() else {}
-        self.context = await self.browser.new_context(**context_args)
-        self.page = await self.context.new_page()
+        if self.cdp_url:
+            self._validate_cdp_endpoint(self.cdp_url)
+            if self.browser_type != "chromium":
+                raise ValueError("Existing-session attachment is supported only for Chromium-based browsers.")
+            self.browser = await self.playwright.chromium.connect_over_cdp(self.cdp_url)
+            contexts = self.browser.contexts
+            self.context = contexts[0] if contexts else await self.browser.new_context()
+            self._created_attached_context = not bool(contexts)
+            pages = self.context.pages
+            self.page = pages[-1] if pages else await self.context.new_page()
+            self._attached_to_existing_browser = True
+        else:
+            launcher = getattr(self.playwright, self.browser_type)
+            self.browser = await launcher.launch(headless=self.headless)
+            context_args = {"storage_state": str(self.storage_path)} if self.storage_path.exists() else {}
+            self.context = await self.browser.new_context(**context_args)
+            self.page = await self.context.new_page()
         self.status = "connected"
         return True
 
@@ -56,17 +83,61 @@ class BrowserAdapter(BaseWebAdapter):
             await self.connect()
 
     async def disconnect(self) -> None:
-        if self.context:
-            await self.context.storage_state(path=str(self.storage_path))
+        if self.context and (not self._attached_to_existing_browser or self._created_attached_context):
+            if not self._attached_to_existing_browser:
+                await self.context.storage_state(path=str(self.storage_path))
             await self.context.close()
-        if self.browser:
+        if self.browser and not self._attached_to_existing_browser:
             await self.browser.close()
         if self.playwright:
             await self.playwright.stop()
         self.status = "disconnected"
+        self._attached_to_existing_browser = False
+        self._created_attached_context = False
 
     async def health_check(self) -> bool:
-        return True
+        return bool(self.browser and self.context and self.page and not self.page.is_closed())
+
+    async def list_tabs(self) -> Any:
+        """List open tabs in the attached or IMOS-managed browser context."""
+        await self._ensure_ready()
+        tabs = []
+        for index, page in enumerate(self.context.pages):
+            try:
+                tabs.append({"index": index, "url": page.url, "title": await page.title(), "selected_by_imos": page is self.page})
+            except Exception:
+                tabs.append({"index": index, "url": getattr(page, "url", ""), "title": "", "active": page is self.page})
+        return {"tabs": tabs, "attached_to_existing_browser": self._attached_to_existing_browser}
+
+    async def switch_tab(self, index: int) -> Any:
+        """Switch the active IMOS page to an existing browser tab by its zero-based index."""
+        await self._ensure_ready()
+        pages = self.context.pages
+        if index < 0 or index >= len(pages):
+            raise IndexError(f"Tab index out of range: {index}")
+        self.page = pages[index]
+        await self.page.bring_to_front()
+        return {"active_index": index, "url": self.page.url, "title": await self.page.title()}
+
+    async def new_tab(self, url: str = "") -> Any:
+        """Open a new tab in the current browser context, optionally navigating to a URL."""
+        await self._ensure_ready()
+        self.page = await self.context.new_page()
+        if url:
+            await self.page.goto(url)
+        return {"url": self.page.url, "title": await self.page.title(), "tab_count": len(self.context.pages)}
+
+    async def close_tab(self, index: int) -> Any:
+        """Close a browser tab by its zero-based index."""
+        await self._ensure_ready()
+        pages = self.context.pages
+        if index < 0 or index >= len(pages):
+            raise IndexError(f"Tab index out of range: {index}")
+        target = pages[index]
+        await target.close()
+        remaining = self.context.pages
+        self.page = remaining[-1] if remaining else await self.context.new_page()
+        return {"closed_index": index, "remaining_tabs": len(self.context.pages)}
 
     async def navigate(self, url: str) -> Any:
         await self._ensure_ready()

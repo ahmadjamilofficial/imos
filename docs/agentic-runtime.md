@@ -21,7 +21,21 @@ The dynamic agent loop is enabled for the currently implemented tool-call paths:
 
 Other model adapters are not silently routed through the fixed-plan planner. IMOS returns a clear unsupported-provider result unless a caller explicitly opts into the legacy planner with `context["allow_legacy_router"] = True`. A provider being able to return text does not automatically mean it can run the agentic tool loop.
 
-## Approval boundaries
+## Model connection setup
+
+The first-run wizard (`imos init`) includes model selection and a custom model path. Additional models can be managed later with the `imos model` command group:
+
+- `imos model add NAME --provider PROVIDER --model MODEL` adds a model connection.
+- `imos model list` lists configured model profiles and whether credentials are available (never prints credential values).
+- `imos model test NAME` attempts a real provider connection.
+- `imos model use NAME` changes the default reasoning and synthesis model.
+- `imos model remove NAME` removes a profile and attempts to remove its OS-keychain secret.
+
+Presets include OpenAI, Anthropic, Groq, OpenRouter, DeepSeek, Mistral, Together AI, Fireworks AI, Gemini's OpenAI-compatible API, Ollama, LM Studio, vLLM, and arbitrary OpenAI-compatible servers. Providers using the OpenAI-compatible protocol share one dynamically configured adapter; this does not imply support for proprietary APIs that do not implement that protocol. Native Anthropic, OpenAI, and Groq adapters retain their provider-specific request formats.
+
+API keys are stored in the operating-system credential store when available. For headless systems, set the generated environment variable (for example `IMOS_MODEL_PRIMARY_API_KEY`) and pass its name using `--api-key-env`. Secret values are not written into IMOS connection YAML. Installations without an accessible keychain should use environment variables. A successful configuration is not proof of connectivity; run `imos model test NAME` to verify the endpoint and credentials.
+
+## Persistent startup automation\n\nThe OS tool surface and CLI can create, list, and remove user-level startup entries. The implementation uses the Windows Startup folder, macOS LaunchAgents, or Linux XDG autostart; no administrator-level service is silently installed. Startup changes require explicit approval in the agent loop and an interactive confirmation in the CLI. See [startup automation](startup-automation.md).\n\n## Approval boundaries
 
 The model cannot approve its own actions. In the interactive CLI, high-impact requests and sensitive tool calls trigger a separate `click.confirm` prompt; non-interactive callers must supply an explicit trusted approval context. Examples include deleting files, terminating processes, changing registry/environment settings, power management, destructive shell commands, overwriting existing files, reading credential-like files, reading clipboard/environment/registry values, consequential desktop clicks/Enter presses, browser form submission, file upload, and replaying browser actions.
 
@@ -29,7 +43,7 @@ If approval is absent, the tool returns an approval-required result and performs
 
 ## Browser and desktop notes
 
-The browser adapter launches its own Playwright-managed Chromium instance (headless by default; set `HEADLESS=false` in its adapter config to make that window visible). It does not attach to an already-open Chrome or Edge profile. Browser cookies and arbitrary page JavaScript execution are not exposed to the model tool list. Screenshots are passed back to vision-capable models when the selected model supports images.
+The browser adapter launches its own Playwright-managed Chromium instance by default. It can also attach to a user-authorized Chromium CDP endpoint on loopback using `imos browser attach --cdp-url http://127.0.0.1:9222`; it reuses the first available browser context and does not close the user's browser on disconnect. This requires the browser to have been launched with local remote debugging enabled. See [browser integration](browser-integration.md). CDP is highly privileged and must never be exposed to untrusted networks. Browser cookies and arbitrary page JavaScript execution are not exposed to the model tool list. Screenshots are passed back to vision-capable models when the selected model supports images.
 
 Desktop keyboard/mouse and screenshot support depend on the local operating system, permissions, display session, and installed dependencies. Headless CI can validate the orchestration logic but cannot prove that Windows desktop interaction works on a user's machine.
 
@@ -64,9 +78,17 @@ The MCP tool surface is intentionally narrower than the local agent loop. It doe
 The default `imos` command, the `connect` and `connectai` console aliases, and `python connect.py` now launch the same `IMOSSessionRuntime` and `IMOSOrchestrator` path. The previous monolithic assistant remains in the source tree for reference but is not used by the standard launchers.
 
 
+The model can also configure model profiles and MCP server entries conversationally using `imos_manage_model_connection` and `imos_manage_mcp_server`. Listing is read-only; add/use/remove operations require explicit user approval. Model credentials are referenced by environment-variable name only, and new profiles become available on the next agent turn. MCP stdio commands are started only after a user-approved server configuration is saved.\n\n## MCP client connections
+
+In addition to exposing IMOS as an MCP server, IMOS can act as an MCP client. The client supports stdio and Streamable HTTP transports, discovers server tools/resources/prompts, passes discovered tool schemas to the model, validates arguments using JSON Schema, invokes tools, and returns actual MCP results to the agent. Manage connections with `imos mcp add/list/test/tools/remove`. See [MCP integration](mcp-integration.md) for setup and security details. Connections currently live for an agent turn; pooled sessions and reconnect/backoff remain future work.
+
+## Durable task journal
+
+Each session turn now receives a task ID stored in a local SQLite journal under the IMOS state directory. The journal stores a prompt hash rather than copying the raw prompt, compact progress summaries, status, timestamps, and a small result summary. Stale running tasks are marked interrupted when the runtime starts. Use `imos tasks list`, `imos tasks show TASK_ID`, `imos tasks cancel TASK_ID`, and `imos tasks resume TASK_ID` to inspect, cooperatively cancel, or resume an incomplete task. Cancellation is checked at agent checkpoints and does not forcibly terminate a currently executing native operation. Resumption creates a linked task record and instructs the agent to inspect live state before repeating any earlier operation; it does not replay recorded side effects automatically.
+
 ## Specialist delegation
 
-When a second model adapter is configured, the primary agent may delegate a focused analysis or review to that model. Delegates are analysis-only: they receive a bounded task and cannot call local tools, modify files, or claim to have executed actions. Their findings return to the primary agent, and the session runtime records a child session only for actual delegated model work—not for ordinary shell, file, or browser tool calls.
+When a second model adapter is configured, the primary agent may delegate a focused analysis or review to that model. Delegates are analysis-only: they receive a bounded task and cannot call local tools, modify files, or claim to have executed actions. Their findings return to the primary agent, and the session runtime records a child session only for actual delegated model work—not for ordinary shell, file, or browser tool calls.\n\nThe model can also manage user-approved memories conversationally with `imos_manage_memory`; reads are available directly, while writes and deletes require approval.\n\nThe model can also configure external agent CLI profiles conversationally with `imos_manage_external_agent`. These profiles are untrusted by default and require per-task approval; only the explicit CLI `--trusted` option opts out.\n\nConfigured external agent CLIs can also be registered with `imos agents add NAME --command EXECUTABLE --arg ARG ... --workspace PATH`. The model can delegate a concrete task through `imos_delegate_agent`; the adapter launches the configured executable directly (never through a shell), captures stdout/stderr, applies a timeout, and returns the actual exit code. Delegation requires per-task approval by default because the external agent may modify files or execute commands. The explicit `--trusted` opt-in disables that per-task prompt for the selected agent. Manage these profiles with `imos agents list/test/remove`. Claude Code and Cursor CLI can be configured when their official CLI is installed, but their exact CLI arguments and authentication remain user-managed.
 
 
 ## Session continuity and recovery
