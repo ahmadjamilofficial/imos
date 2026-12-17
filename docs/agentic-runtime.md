@@ -1,0 +1,44 @@
+# IMOS agentic runtime
+
+## Current execution path
+
+When a supported tool-calling model is configured, `IMOSOrchestrator` routes the request through `AgentLoop`. The model chooses its next action from the current conversation and real tool results. It is not required to produce a fixed JSON task graph or follow a predetermined action sequence.
+
+The loop currently exposes:
+- Local operating-system capabilities from `OsControlAdapter`, including file operations, shell commands, process inspection/launch, system information, desktop keyboard/mouse input, screenshots, and selected system-management operations.
+- Local browser capabilities from `BrowserAdapter`, including navigation, page inspection, clicks, form filling, screenshots, downloads, and uploads.
+- Recent user/assistant messages from the current IMOS session.
+
+The model can call tools over multiple turns, inspect the returned result, change approach, and produce a natural-language completion response. The loop stops after 24 model turns and reports that the goal is incomplete rather than claiming success.
+
+## Tool-calling model adapters
+
+The dynamic agent loop is enabled for the currently implemented tool-call paths:
+- OpenAI
+- Groq
+- Anthropic
+- OpenAI-compatible adapters: DeepSeek, OpenRouter, Mistral, xAI Grok, and LM Studio
+
+Other model adapters remain on the legacy router path until their provider-specific tool-call response formats are implemented. A provider being able to return text does not automatically mean it can run the agentic tool loop.
+
+## Approval boundaries
+
+The model cannot approve its own actions. The runtime requires explicit `context["confirm"] = True` for destructive operations and for selected sensitive actions. Examples include deleting files, terminating processes, changing registry/environment settings, power management, destructive shell commands, overwriting existing files, reading credential-like files, reading clipboard/environment/registry values, browser form submission, file upload, and replaying browser actions.
+
+If approval is absent, the tool returns an approval-required result and performs no action. Do not remove these checks to make the assistant appear more autonomous.
+
+## Browser and desktop notes
+
+The browser adapter launches its own Playwright-managed Chromium instance. It does not attach to an already-open Chrome or Edge profile. Browser cookies and arbitrary page JavaScript execution are not exposed to the model tool list. Screenshots are passed back to vision-capable models when the selected model supports images.
+
+Desktop keyboard/mouse and screenshot support depend on the local operating system, permissions, display session, and installed dependencies. Headless CI can validate the orchestration logic but cannot prove that Windows desktop interaction works on a user's machine.
+
+## Validation
+
+The GitHub Actions workflow installs `requirements.txt` and runs:
+
+```bash
+python -m pytest -q test_gateway_runtime.py tests/test_imos_safety.py tests/test_agent_loop.py
+```
+
+The suite covers gateway behavior, destructive-action approval, model-directed tool execution, session context, desktop tool schemas, and browser capability discovery. A passing CI run is not a substitute for a live test on the target Windows machine with a configured model key.
