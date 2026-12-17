@@ -1,22 +1,32 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import os
 import secrets
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Tuple
 
 
 @dataclass
 class NodePairingStore:
     path: Path
+    pair_ttl_seconds: int = 300
+    max_pending_pairs: int = 10
 
     def __post_init__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def _default(self) -> Dict[str, Any]:
         return {"pending_pairs": [], "nodes": []}
+
+    @staticmethod
+    def _secret_digest(secret: str) -> str:
+        return hashlib.sha256(str(secret).encode("utf-8")).hexdigest()
 
     def load(self) -> Dict[str, Any]:
         if not self.path.exists():
@@ -27,38 +37,92 @@ class NodePairingStore:
                 merged = self._default()
                 merged.update(data)
                 return merged
-        except Exception:
+        except (OSError, json.JSONDecodeError):
             pass
         return self._default()
 
     def save(self, state: Dict[str, Any]):
-        self.path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        # Node state can contain screen, camera, and location data. Write
+        # atomically and restrict the file to the current OS user where possible.
+        temporary = self.path.with_name(self.path.name + ".tmp")
+        temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        try:
+            os.chmod(temporary, 0o600)
+        except OSError:
+            pass
+        os.replace(temporary, self.path)
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
+
+    def _prune_pending(self, state: Dict[str, Any], now: float) -> List[Dict[str, Any]]:
+        valid: List[Dict[str, Any]] = []
+        for item in state.get("pending_pairs", []):
+            try:
+                expires_at = float(item.get("expires_at", 0))
+            except (TypeError, ValueError):
+                expires_at = 0
+            if expires_at > now:
+                valid.append(item)
+        state["pending_pairs"] = valid
+        return valid
 
     def create_pairing(self, label: str = "mobile") -> Dict[str, str]:
         state = self.load()
+        now = time.time()
+        pending = self._prune_pending(state, now)
+        if len(pending) >= max(1, int(self.max_pending_pairs)):
+            self.save(state)
+            raise RuntimeError("too many pending node pairings; complete or wait for an existing code to expire")
+
+        pair_code = secrets.token_hex(4)
+        pair_secret = secrets.token_urlsafe(16)
+        expires_at = now + max(30, int(self.pair_ttl_seconds))
         pairing = {
-            "pair_code": secrets.token_hex(4),
-            "pair_secret": secrets.token_urlsafe(16),
-            "label": label,
+            "pair_code": pair_code,
+            "pair_secret_hash": self._secret_digest(pair_secret),
+            "label": str(label or "mobile"),
             "created_at": datetime.now().isoformat(),
+            "expires_at": expires_at,
         }
-        state.setdefault("pending_pairs", []).append(pairing)
+        pending.append(pairing)
         self.save(state)
-        return pairing
+        # The plaintext secret is returned exactly once and is never written
+        # to the local pairing database.
+        return {
+            "pair_code": pair_code,
+            "pair_secret": pair_secret,
+            "label": pairing["label"],
+            "expires_at": str(expires_at),
+        }
 
     def register_node(self, pair_code: str, pair_secret: str, node_name: str, platform: str) -> Dict[str, Any]:
         state = self.load()
-        pending = state.get("pending_pairs", [])
-        match = next((item for item in pending if item["pair_code"] == pair_code and item["pair_secret"] == pair_secret), None)
+        now = time.time()
+        pending = self._prune_pending(state, now)
+        supplied_hash = self._secret_digest(pair_secret)
+        match = None
+        for item in pending:
+            stored_hash = str(item.get("pair_secret_hash", ""))
+            # Old plaintext pending secrets are not accepted: they have no
+            # expiry metadata and are removed by _prune_pending.
+            code_matches = hmac.compare_digest(str(item.get("pair_code", "")), str(pair_code))
+            secret_matches = bool(stored_hash) and hmac.compare_digest(stored_hash, supplied_hash)
+            if code_matches and secret_matches:
+                match = item
         if not match:
-            raise KeyError("invalid pairing credentials")
+            self.save(state)
+            raise KeyError("invalid or expired pairing credentials")
+
         pending.remove(match)
+        paired_at = datetime.now().isoformat()
         node = {
             "node_id": f"node_{secrets.token_hex(6)}",
-            "name": node_name,
-            "platform": platform,
-            "paired_at": datetime.now().isoformat(),
-            "last_seen": datetime.now().isoformat(),
+            "name": str(node_name or "mobile"),
+            "platform": str(platform or "unknown"),
+            "paired_at": paired_at,
+            "last_seen": paired_at,
             "screen": "",
             "camera": "",
             "location": {},
@@ -71,7 +135,7 @@ class NodePairingStore:
     def list_nodes(self) -> List[Dict[str, Any]]:
         return self.load().get("nodes", [])
 
-    def _find_node(self, node_id: str) -> tuple[Dict[str, Any], Dict[str, Any]]:
+    def _find_node(self, node_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         state = self.load()
         node = next((item for item in state.get("nodes", []) if item["node_id"] == node_id), None)
         if not node:
