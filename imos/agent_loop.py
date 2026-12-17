@@ -300,7 +300,7 @@ class AgentLoop:
             ):
                 action = "read" if name == "read_file" else "write"
                 return f"the file path appears to contain credentials or other sensitive information; {action} access needs approval"
-        if name in {"submit", "upload_file", "replay_actions"}:
+        if name in {"submit", "upload_file", "replay_actions", "close_tab"}:
             return f"{name} can submit information or make changes on a website"
         if name == "keyboard_mouse":
             action = str(arguments.get("action", "")).lower()
