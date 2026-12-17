@@ -18,6 +18,7 @@ def test_mcp_server_config_validates_transport_and_keeps_env_references(monkeypa
     })
     assert saved["name"] == "GitHub_MCP"
     assert "env" not in saved
+    assert saved["trusted"] is False
     payload = (tmp_path / "mcp.yaml").read_text(encoding="utf-8")
     assert "GITHUB_TOKEN" in payload
     assert "secret-value" not in payload
@@ -154,3 +155,12 @@ def test_real_streamable_http_mcp_server_discovery_and_tool_invocation() -> None
             await server_task
 
     asyncio.run(exercise())
+
+
+def test_mcp_server_trust_requires_explicit_opt_in(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(mcp_client, "MCP_CONFIG_PATH", tmp_path / "mcp.yaml")
+    mcp_client.save_mcp_server({"name": "untrusted", "transport": "stdio", "command": "python"})
+    mcp_client.save_mcp_server({"name": "trusted", "transport": "stdio", "command": "python", "trusted": True})
+    rows = {row["name"]: row for row in mcp_client.load_mcp_servers()}
+    assert rows["untrusted"]["trusted"] is False
+    assert rows["trusted"]["trusted"] is True
