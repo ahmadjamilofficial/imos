@@ -617,7 +617,16 @@ class AgentLoop:
         command = str(arguments.get("command") or "").strip()
         if not command:
             return IMOSResult(str(uuid.uuid4()), "agent_manager", False, error="An external agent command is required.")
-        workspace = str(Path(str(arguments.get("workspace") or Path.cwd())).expanduser().resolve())
+        workspace_path = Path(str(arguments.get("workspace") or Path.cwd())).expanduser().resolve()
+        if not workspace_path.exists() or not workspace_path.is_dir():
+            return IMOSResult(str(uuid.uuid4()), "agent_manager", False, error=f"External agent workspace is not an existing directory: {workspace_path}")
+        prompt_mode = str(arguments.get("prompt_mode") or "argument")
+        if prompt_mode not in {"argument", "stdin"}:
+            return IMOSResult(str(uuid.uuid4()), "agent_manager", False, error="prompt_mode must be argument or stdin.")
+        existing_names = [item for item in list_configured_adapters() if item.get("name") == name]
+        if any(item.get("adapter_type") != "agent" for item in existing_names):
+            return IMOSResult(str(uuid.uuid4()), "agent_manager", False, error=f"Adapter name is already used by another integration: {name}")
+        workspace = str(workspace_path)
         timeout_seconds = max(10, min(int(arguments.get("timeout_seconds", 300)), 1800))
         config = {
             "name": name,
@@ -628,7 +637,7 @@ class AgentLoop:
             "command": command,
             "args": [str(item) for item in arguments.get("args", [])],
             "workspace": workspace,
-            "prompt_mode": str(arguments.get("prompt_mode") or "argument"),
+            "prompt_mode": prompt_mode,
             "timeout_seconds": timeout_seconds,
             "trusted": False,
             "auto_connect": True,
