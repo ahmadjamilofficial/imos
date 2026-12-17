@@ -530,6 +530,51 @@ def history() -> None:
     asyncio.run(_history())
 
 
+@cli.group("tasks", invoke_without_command=True)
+@click.pass_context
+def tasks_group(ctx: click.Context) -> None:
+    """Inspect and resume persistent IMOS tasks."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@tasks_group.command("list")
+@click.option("--limit", default=30, type=click.IntRange(1, 200))
+@click.option("--session", "session_id", default=None)
+def tasks_list(limit: int, session_id: str | None) -> None:
+    async def _list():
+        runtime = await _build_runtime()
+        click.echo(json.dumps(runtime.list_tasks(limit=limit, session_id=session_id), indent=2, default=str))
+    asyncio.run(_list())
+
+
+@tasks_group.command("show")
+@click.argument("task_id")
+def tasks_show(task_id: str) -> None:
+    async def _show():
+        runtime = await _build_runtime()
+        result = runtime.task_status(task_id)
+        if result is None:
+            raise click.ClickException(f"Task not found: {task_id}")
+        click.echo(json.dumps(result, indent=2, default=str))
+    asyncio.run(_show())
+
+
+@tasks_group.command("resume")
+@click.argument("task_id")
+def tasks_resume(task_id: str) -> None:
+    async def _resume():
+        runtime = await _build_runtime()
+        result = await runtime.resume_task(task_id, context={"_request_confirmation": _request_action_approval})
+        click.echo(result.final_response)
+        if result.metadata.get("task_id"):
+            click.echo(f"New task record: {result.metadata['task_id']}")
+    try:
+        asyncio.run(_resume())
+    except (KeyError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 @cli.group(invoke_without_command=True)
 @click.pass_context
 def sessions(ctx: click.Context) -> None:
