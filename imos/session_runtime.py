@@ -98,7 +98,7 @@ class IMOSSessionRuntime:
             self.tasks.update(task_id, status=task_status, result={
                 "completed": bool(result.metadata.get("completed", True)),
                 "steps": result.metadata.get("steps"),
-                "adapters_used": result.adapters_used,
+                "adapters_used": getattr(result, "adapters_used", []),
                 "response_chars": len(result.final_response or ""),
             })
             result.metadata["task_id"] = task_id
