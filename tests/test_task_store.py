@@ -25,3 +25,12 @@ def test_task_journal_lists_by_session_and_marks_stale_tasks(tmp_path) -> None:
     # A zero-minute cutoff makes the just-created task eligible for recovery.
     assert journal.mark_stale_interrupted(stale_after_minutes=0) == 2
     assert all(row["status"] == "interrupted" for row in journal.list())
+
+
+def test_task_journal_requests_cancellation_only_for_running_tasks(tmp_path) -> None:
+    journal = TaskJournal(tmp_path / "tasks.sqlite3")
+    journal.create("active", "session", "work")
+    assert journal.request_cancel("active") is True
+    assert journal.is_cancel_requested("active") is True
+    journal.update("active", status="completed")
+    assert journal.request_cancel("active") is False
