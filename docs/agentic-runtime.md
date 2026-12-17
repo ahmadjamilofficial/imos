@@ -84,7 +84,7 @@ In addition to exposing IMOS as an MCP server, IMOS can act as an MCP client. Th
 
 ## Durable task journal
 
-Each session turn now receives a task ID stored in a local SQLite journal under the IMOS state directory. The journal stores a prompt hash rather than copying the raw prompt, compact progress summaries, status, timestamps, and a small result summary. Stale running tasks are marked interrupted when the runtime starts. Use `imos tasks list`, `imos tasks show TASK_ID`, and `imos tasks resume TASK_ID` to inspect or resume an incomplete task. Resumption creates a linked task record and instructs the agent to inspect live state before repeating any earlier operation; it does not replay recorded side effects automatically.
+Each session turn now receives a task ID stored in a local SQLite journal under the IMOS state directory. The journal stores a prompt hash rather than copying the raw prompt, compact progress summaries, status, timestamps, and a small result summary. Stale running tasks are marked interrupted when the runtime starts. Use `imos tasks list`, `imos tasks show TASK_ID`, `imos tasks cancel TASK_ID`, and `imos tasks resume TASK_ID` to inspect, cooperatively cancel, or resume an incomplete task. Cancellation is checked at agent checkpoints and does not forcibly terminate a currently executing native operation. Resumption creates a linked task record and instructs the agent to inspect live state before repeating any earlier operation; it does not replay recorded side effects automatically.
 
 ## Specialist delegation
 
