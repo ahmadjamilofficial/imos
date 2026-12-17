@@ -10,7 +10,7 @@
 ## Computer and browser permissions
 
 - Destructive file operations, sensitive reads, system changes, startup automation and consequential browser actions require approval.
-- External MCP tools are approval-gated unless explicitly annotated read-only.
+- External MCP tools require approval by default. Only explicitly trusted MCP servers may skip per-call approval for annotated read-only tools; destructive and open-world tools remain approval-gated.
 - External CLI agents require approval unless the profile is explicitly marked trusted.
 - Browser CDP attachment is restricted to loopback addresses. CDP grants broad control over authenticated browser tabs; do not expose it to untrusted networks.
 
