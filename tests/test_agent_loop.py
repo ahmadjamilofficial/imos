@@ -267,3 +267,24 @@ def test_beast_mode_changes_agent_instructions_without_fixed_output_template() -
     asyncio.run(loop.run("Echo this.", context={"beast_mode": True}))
 
     assert "Broader multi-model mode is enabled" in model.first_messages[0]["content"]
+
+
+
+def test_agent_loop_executes_destructive_tool_only_after_cli_approval() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_delete_path", {"path": "important.txt"})
+    approvals = []
+
+    def approve(capability, reason, arguments):
+        approvals.append((capability, reason))
+        return True
+
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    result = asyncio.run(loop.run(
+        "Delete the approved file.",
+        context={"_request_confirmation": approve},
+    ))
+
+    assert adapter.deleted is True
+    assert approvals and approvals[0][0] == "delete_path"
+    assert result.subtask_results[0].success is True
