@@ -5,11 +5,21 @@ import hmac
 import json
 import os
 import secrets
+import threading
+from functools import wraps
 import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
+
+
+def _serialized(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 @dataclass
@@ -20,6 +30,7 @@ class NodePairingStore:
 
     def __post_init__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
 
     def _default(self) -> Dict[str, Any]:
         return {"pending_pairs": [], "nodes": []}
@@ -41,6 +52,7 @@ class NodePairingStore:
             pass
         return self._default()
 
+    @_serialized
     def save(self, state: Dict[str, Any]):
         # Node state can contain screen, camera, and location data. Write
         # atomically and restrict the file to the current OS user where possible.
@@ -58,7 +70,12 @@ class NodePairingStore:
 
     def _prune_pending(self, state: Dict[str, Any], now: float) -> List[Dict[str, Any]]:
         valid: List[Dict[str, Any]] = []
-        for item in state.get("pending_pairs", []):
+        raw_pending = state.get("pending_pairs", [])
+        if not isinstance(raw_pending, list):
+            raw_pending = []
+        for item in raw_pending:
+            if not isinstance(item, dict):
+                continue
             try:
                 expires_at = float(item.get("expires_at", 0))
             except (TypeError, ValueError):
@@ -68,6 +85,7 @@ class NodePairingStore:
         state["pending_pairs"] = valid
         return valid
 
+    @_serialized
     def create_pairing(self, label: str = "mobile") -> Dict[str, str]:
         state = self.load()
         now = time.time()
@@ -97,6 +115,7 @@ class NodePairingStore:
             "expires_at": str(expires_at),
         }
 
+    @_serialized
     def register_node(self, pair_code: str, pair_secret: str, node_name: str, platform: str) -> Dict[str, Any]:
         state = self.load()
         now = time.time()
@@ -143,6 +162,7 @@ class NodePairingStore:
         node["last_seen"] = datetime.now().isoformat()
         return state, node
 
+    @_serialized
     def notify(self, node_id: str, message: str) -> Dict[str, Any]:
         state, node = self._find_node(node_id)
         event = {"message": message, "ts": datetime.now().isoformat()}
@@ -150,16 +170,19 @@ class NodePairingStore:
         self.save(state)
         return event
 
+    @_serialized
     def update_screen(self, node_id: str, payload: str):
         state, node = self._find_node(node_id)
         node["screen"] = payload
         self.save(state)
 
+    @_serialized
     def update_camera(self, node_id: str, payload: str):
         state, node = self._find_node(node_id)
         node["camera"] = payload
         self.save(state)
 
+    @_serialized
     def update_location(self, node_id: str, payload: Dict[str, Any]):
         state, node = self._find_node(node_id)
         node["location"] = payload
