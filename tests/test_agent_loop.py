@@ -239,3 +239,31 @@ def test_agent_loop_emits_progress_without_persisting_raw_file_content() -> None
     assert len(summaries) == 1
     assert "echo succeeded" in summaries[0]
     assert "sensitive output example" not in summaries[0]
+
+
+
+class SecondDelegateModel(FakeDelegateModel):
+    name = "reviewer-two"
+
+
+def test_agent_loop_can_select_a_specific_delegate_model() -> None:
+    adapter = FakeOSAdapter()
+    primary = FakeModel("imos_echo", {"value": "safe"})
+    first = FakeDelegateModel()
+    second = SecondDelegateModel()
+    loop = AgentLoop(FakeRegistry(adapter, models=[primary, first, second]), primary)
+    schemas, _ = loop._tool_schemas()
+    delegate_tool = next(item for item in schemas if item.get("function", {}).get("name") == "imos_delegate_task")
+    assert delegate_tool["function"]["parameters"]["properties"]["model"]["enum"] == ["reviewer-model", "reviewer-two"]
+
+    result = asyncio.run(loop._delegate_task({"task": "Review this.", "model": "reviewer-two"}))
+    assert result.adapter_name == "reviewer-two"
+
+
+def test_beast_mode_changes_agent_instructions_without_fixed_output_template() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_echo", {"value": "multi-model"})
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    asyncio.run(loop.run("Echo this.", context={"beast_mode": True}))
+
+    assert "Broader multi-model mode is enabled" in model.first_messages[0]["content"]
