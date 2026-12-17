@@ -52,6 +52,7 @@ class WindowsSmokeModel:
 
     def __init__(self):
         self.calls = 0
+        self.final_messages = []
 
     async def send(self, task):
         self.calls += 1
@@ -88,6 +89,7 @@ def test_agentic_loop_executes_a_real_safe_windows_tool_call() -> None:
 class WindowsBrowserSmokeModel:
     name = "windows-browser-smoke-model"
     provider_name = "openai"
+    default_model = "gpt-4o"
 
     def __init__(self):
         self.calls = 0
@@ -119,6 +121,18 @@ class WindowsBrowserSmokeModel:
                     "arguments": "{}",
                 }]},
             )
+        if self.calls == 3:
+            return IMOSResult(
+                task_id=task.task_id,
+                adapter_name=self.name,
+                success=True,
+                metadata={"tool_calls": [{
+                    "id": "browser-screenshot",
+                    "name": "imos_browser_screenshot",
+                    "arguments": json.dumps({"path": str(Path.cwd() / "imos-browser-smoke.png")}),
+                }]},
+            )
+        self.final_messages = list(task.context["messages"])
         return IMOSResult(task_id=task.task_id, adapter_name=self.name, success=True, output="Browser agent loop verified.")
 
 
@@ -143,6 +157,13 @@ def test_windows_agentic_loop_uses_browser_adapter(tmp_path) -> None:
 
     result = asyncio.run(run_browser_agent())
     assert result.metadata["completed"] is True
-    assert len(result.subtask_results) == 2
+    assert len(result.subtask_results) == 3
     assert result.subtask_results[0].output["title"] == "IMOS_BROWSER_SMOKE"
     assert "Browser adapter is operational." in result.subtask_results[1].output
+    assert Path("imos-browser-smoke.png").is_file()
+    assert any(
+        isinstance(message.get("content"), list)
+        and any(block.get("type") == "image_url" for block in message["content"] if isinstance(block, dict))
+        for message in model.final_messages
+    )
+    Path("imos-browser-smoke.png").unlink(missing_ok=True)
