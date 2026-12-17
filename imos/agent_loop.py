@@ -59,6 +59,7 @@ class AgentLoop:
         self.os_adapter = registry.get("local_os") or next(iter(registry.get_by_type("os")), None)
         self.browser_adapter = registry.get("local_browser")
         self.tool_adapters = [adapter for adapter in (self.os_adapter, self.browser_adapter) if adapter is not None]
+        self.mcp_manager: Any = None
 
     @property
     def supported(self) -> bool:
@@ -140,6 +141,12 @@ class AgentLoop:
                         "function": {"name": name, "description": description, "parameters": input_schema},
                     })
                 tool_map[name] = (adapter.name, capability)
+
+        if self.mcp_manager is not None:
+            mcp_schemas, mcp_map = self.mcp_manager.tool_definitions(anthropic=anthropic)
+            schemas.extend(mcp_schemas)
+            for public_name, (server_name, tool_name) in mcp_map.items():
+                tool_map[public_name] = (f"__mcp__:{server_name}", tool_name)
 
         models = self.registry.get_by_type("model")
         has_alternate_model = any(adapter is not self.model_adapter for adapter in models)
@@ -391,6 +398,41 @@ class AgentLoop:
     ) -> IMOSResult:
         if adapter_name == "__agent__" and capability == "delegate_task":
             return await self._delegate_task(arguments)
+        if adapter_name.startswith("__mcp__:"):
+            server_name = adapter_name.split(":", 1)[1]
+            definition = (self.mcp_manager.tools.get(f"mcp__{server_name}__{capability}") if self.mcp_manager else None)
+            annotations = (definition or {}).get("annotations")
+            destructive_hint = bool(getattr(annotations, "destructiveHint", False))
+            risky_name = any(token in capability.lower() for token in (
+                "delete", "remove", "write", "update", "create", "send", "publish",
+                "purchase", "payment", "transfer", "deploy", "commit", "merge",
+            ))
+            reason = None
+            if destructive_hint or risky_name:
+                reason = f"MCP tool {server_name}/{capability} may make external or destructive changes"
+            approved = bool(context.get("confirm"))
+            if reason and not approved:
+                approval_callback = context.get("_request_confirmation")
+                if callable(approval_callback):
+                    approval = approval_callback(f"{server_name}/{capability}", reason, arguments)
+                    if inspect.isawaitable(approval):
+                        approval = await approval
+                    approved = bool(approval)
+            if reason and not approved:
+                return IMOSResult(task_id=str(uuid.uuid4()), adapter_name=f"mcp:{server_name}", success=False, error=f"Approval required: {reason}. No action was taken.")
+            try:
+                output = await self.mcp_manager.call_tool(server_name, capability, arguments)
+                success = not bool(output.get("isError"))
+                return IMOSResult(
+                    task_id=str(uuid.uuid4()),
+                    adapter_name=f"mcp:{server_name}",
+                    success=success,
+                    output=output if success else None,
+                    error=str(output) if not success else None,
+                    metadata={"mcp_server": server_name, "mcp_tool": capability},
+                )
+            except Exception as exc:
+                return IMOSResult(task_id=str(uuid.uuid4()), adapter_name=f"mcp:{server_name}", success=False, error=str(exc))
         adapter = self.registry.get(adapter_name)
         if adapter is None:
             adapter = self.os_adapter if self.os_adapter and adapter_name == self.os_adapter.name else self.browser_adapter
@@ -436,6 +478,15 @@ class AgentLoop:
         return await adapter.send(task)
 
     async def run(self, prompt: str, context: dict[str, Any] | None = None) -> OrchestratorResult:
+        from imos.mcp_client import MCPClientManager
+        async with MCPClientManager() as manager:
+            self.mcp_manager = manager
+            try:
+                return await self._run_connected(prompt, context)
+            finally:
+                self.mcp_manager = None
+
+    async def _run_connected(self, prompt: str, context: dict[str, Any] | None = None) -> OrchestratorResult:
         context = dict(context or {})
         if not self.supported:
             raise RuntimeError("The configured model adapter does not support the IMOS tool-calling loop.")
