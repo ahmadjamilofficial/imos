@@ -127,6 +127,7 @@ class IMOSMCPServer:
         if name == "imos_run":
             context = dict(arguments.get("context") or {})
             context.pop("confirm", None)
+            context.pop("allow_legacy_router", None)
             assert self.orchestrator is not None
             result = await self.orchestrator.run(arguments["prompt"], context=context)
             return self._tool_result(result.final_response, is_error=not result.metadata.get("completed", True))
