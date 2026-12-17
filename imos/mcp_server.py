@@ -238,9 +238,13 @@ class IMOSMCPServer:
             return JSONResponse(response)
 
     async def _dispatch(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0" or not isinstance(payload.get("method"), str):
+            return {"jsonrpc": "2.0", "id": payload.get("id") if isinstance(payload, dict) else None, "error": {"code": -32600, "message": "Invalid JSON-RPC request"}}
         method = payload.get("method")
         params = payload.get("params") or {}
         request_id = payload.get("id")
+        if not isinstance(params, dict):
+            return {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32602, "message": "Request params must be an object"}}
         if method == "notifications/initialized" or (str(method).startswith("notifications/") and "id" not in payload):
             return None
         mapping = {
