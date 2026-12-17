@@ -175,7 +175,13 @@ class AgentRuntime:
     ) -> Dict[str, Any]:
         return self.run_turn(session_id, user_text, max_rounds=max_rounds, on_chunk=on_chunk)
 
-    def _tool_is_allowed(self, session_id: str, tool_name: str) -> bool:
+    def _tool_is_allowed(self, session_id: str, tool_name: str, args: Optional[Dict[str, Any]] = None) -> bool:
+        # A local session message is an internal session operation, not an
+        # external messaging action. External channel sends remain gated by
+        # the messaging group.
+        policy_tool_name = tool_name
+        if tool_name == "message_send" and str((args or {}).get("target", "")).startswith("session:"):
+            policy_tool_name = "sessions_send"
         try:
             session = self.sessions.require(session_id)
         except Exception:
@@ -202,10 +208,10 @@ class AgentRuntime:
             known_names=self.catalog.names(),
             group_map=self.catalog.group_map(),
         )
-        return tool_name in allowed
+        return policy_tool_name in allowed
 
     def execute_tool(self, session_id: str, tool_name: str, args: Dict[str, Any]) -> ToolExecutionResult:
-        if not self._tool_is_allowed(session_id, tool_name):
+        if not self._tool_is_allowed(session_id, tool_name, args):
             return ToolExecutionResult(
                 tool_name,
                 False,
