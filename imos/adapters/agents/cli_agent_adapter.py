@@ -60,10 +60,8 @@ class CliAgentAdapter(IMOSAdapter):
             stdin_data = prompt.encode("utf-8")
         else:
             return IMOSResult(task.task_id, self.name, False, error="prompt_mode must be 'argument' or 'stdin'.")
-        env = dict(os.environ)
-        for child_name, env_name in self.env_refs.items():
-            if os.environ.get(str(env_name)):
-                env[str(child_name)] = os.environ[str(env_name)]
+        from imos.process_env import build_child_environment
+        env = build_child_environment(self.env_refs)
         process = None
         try:
             process = await asyncio.create_subprocess_exec(
