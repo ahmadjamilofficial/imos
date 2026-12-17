@@ -41,7 +41,6 @@ setup(
             "connect=imos.cli:main",
             "connectai=imos.cli:main",
             "imos=imos.cli:main",
-            "connect-legacy=ai_assistant:main",
         ],
     },
 )
