@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Set
 
-from ai_assistant import AdvancedTools
+from gateway_runtime.legacy_compat import AdvancedTools
 
 
 @dataclass
