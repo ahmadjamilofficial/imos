@@ -226,3 +226,16 @@ def test_agent_loop_can_delegate_analysis_to_an_alternate_model() -> None:
     assert delegated.metadata["delegated"] is True
     assert delegated.metadata["delegate_name"] == "reviewer-model"
     assert "Independent review" in delegated.output["analysis"]
+
+
+
+def test_agent_loop_emits_progress_without_persisting_raw_file_content() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_echo", {"value": "sensitive output example"})
+    summaries = []
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    asyncio.run(loop.run("Echo a test.", context={"_on_tool_result": summaries.append}))
+
+    assert len(summaries) == 1
+    assert "echo succeeded" in summaries[0]
+    assert "sensitive output example" not in summaries[0]
