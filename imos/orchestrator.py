@@ -49,6 +49,25 @@ class IMOSOrchestrator:
         if self._is_high_risk(user_prompt) and not context.get("confirm"):
             raise PermissionError("High-risk IMOS task requires context['confirm']=True")
 
+        from imos.agent_loop import AgentLoop
+
+        agent_loop = AgentLoop(self.registry, self.synthesis_adapter) if self.synthesis_adapter else None
+        if agent_loop is not None and agent_loop.supported:
+            agent_result = await agent_loop.run(user_prompt, context=context)
+            self.audit.append(
+                "imos_agent_result",
+                agent_result.final_response,
+                {
+                    "adapters": agent_result.adapters_used,
+                    "steps": agent_result.metadata.get("steps", 0),
+                    "completed": agent_result.metadata.get("completed", False),
+                },
+            )
+            self.context_manager.add_entry(user_prompt, [asdict(result) for result in agent_result.subtask_results], context)
+            if self.settings.get("auto_notify"):
+                await self._fan_out_notifications(agent_result.final_response)
+            return agent_result
+
         routed_groups = await self.router.decompose(user_prompt, context=context)
         ordered_tasks = [task for group in routed_groups for task in group.subtasks]
         results: list[IMOSResult] = []
