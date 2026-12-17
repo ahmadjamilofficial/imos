@@ -25,3 +25,5 @@ def test_user_memories_reject_credential_like_content(tmp_path, monkeypatch) -> 
         manager.set_memory("api_key", "do not store this")
     with pytest.raises(ValueError, match="Credentials"):
         manager.set_memory("notes", "Bearer abcdefghijklmnopqrstuvwxyz")
+    with pytest.raises(ValueError, match="Credentials"):
+        manager.set_memory("notes", "sk-proj-abcdefghijklmnopqrstuvwxyz123456")
