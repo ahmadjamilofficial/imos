@@ -7,6 +7,7 @@ import shlex
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 
 def _slug(name: str) -> str:
@@ -47,6 +48,8 @@ class StartupManager:
         if not command:
             raise ValueError("A startup command is required.")
         arguments = [str(item) for item in (args or [])]
+        if url and urlparse(url).scheme not in {"http", "https"}:
+            raise ValueError("Startup browser URLs must use http or https.")
         working_dir = str(Path(cwd or Path.cwd()).expanduser().resolve())
         wait_seconds = max(0, min(int(wait_seconds), 300))
         paths["launcher"].parent.mkdir(parents=True, exist_ok=True)
