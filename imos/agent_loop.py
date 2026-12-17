@@ -261,10 +261,16 @@ class AgentLoop:
         schemas, tool_map = self._tool_schemas()
         provider = getattr(self.model_adapter, "provider_name", "")
         anthropic = provider == "anthropic"
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": AGENT_SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
-        ]
+        messages: list[dict[str, Any]] = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}]
+        history = context.get("session_history", [])
+        if isinstance(history, list):
+            for entry in history:
+                if not isinstance(entry, dict) or entry.get("role") not in {"user", "assistant"}:
+                    continue
+                content = str(entry.get("content", "")).strip()
+                if content:
+                    messages.append({"role": entry["role"], "content": content})
+        messages.append({"role": "user", "content": prompt})
         results: list[IMOSResult] = []
 
         for step in range(self.MAX_STEPS):
