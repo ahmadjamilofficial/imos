@@ -91,6 +91,8 @@ class SkillManager:
         if manifest_path.is_symlink():
             raise ValueError("skill.json must not be a symlink")
         if manifest_path.exists():
+            if manifest_path.stat().st_size > 64 * 1024:
+                raise ValueError("skill.json exceeds the 64 KiB limit")
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             if not isinstance(manifest, dict):
                 raise ValueError("skill.json must contain a JSON object")
