@@ -999,8 +999,20 @@ def agents_group(ctx: click.Context) -> None:
 @click.option("--workspace", default=".", show_default=True)
 @click.option("--prompt-mode", type=click.Choice(["argument", "stdin"]), default="argument")
 @click.option("--timeout", "timeout_seconds", default=300, type=click.IntRange(10, 1800))
+@click.option("--env", "env_refs", multiple=True, help="Map CHILD_NAME=EXISTING_ENV_VAR; secrets are not inherited automatically.")
 @click.option("--trusted", is_flag=True, help="Allow this configured CLI to execute delegated tasks without per-task approval.")
-def agents_add(name: str, command_name: str, args: tuple[str, ...], workspace: str, prompt_mode: str, timeout_seconds: int, trusted: bool) -> None:
+def agents_add(name: str, command_name: str, args: tuple[str, ...], workspace: str, prompt_mode: str, timeout_seconds: int, env_refs: tuple[str, ...], trusted: bool) -> None:
+    env_mapping = {}
+    for value in env_refs:
+        if "=" not in value:
+            raise click.ClickException("Environment mappings must use CHILD_NAME=EXISTING_ENV_VAR.")
+        child_name, env_name = value.split("=", 1)
+        env_mapping[child_name.strip()] = env_name.strip()
+    from imos.process_env import build_child_environment
+    try:
+        build_child_environment(env_mapping)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     save_adapter_config(name, {
         "name": name,
         "adapter_type": "agent",
@@ -1012,6 +1024,7 @@ def agents_add(name: str, command_name: str, args: tuple[str, ...], workspace: s
         "workspace": str(Path(workspace).expanduser().resolve()),
         "prompt_mode": prompt_mode,
         "timeout_seconds": timeout_seconds,
+        "env": env_mapping,
         "trusted": trusted,
         "auto_connect": True,
     })
