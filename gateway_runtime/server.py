@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 from dataclasses import dataclass
 from typing import Any, Dict
@@ -56,7 +57,47 @@ class GatewayServer:
         self.runtime = runtime
         self.controller = GatewayController(runtime)
 
+    @staticmethod
+    def _request_headers(websocket) -> Dict[str, Any]:
+        request = getattr(websocket, "request", None)
+        headers = getattr(request, "headers", None)
+        if headers is None:
+            headers = getattr(websocket, "request_headers", {})
+        try:
+            return dict(headers)
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _is_loopback_client(websocket) -> bool:
+        remote = getattr(websocket, "remote_address", None)
+        host = remote[0] if isinstance(remote, (tuple, list)) and remote else remote
+        if not host:
+            return False
+        try:
+            return ipaddress.ip_address(str(host).split("%", 1)[0]).is_loopback
+        except ValueError:
+            return False
+
+    def _connection_authorized(self, websocket) -> bool:
+        config = self.runtime.config
+        auth = getattr(self.runtime, "auth", None)
+        requires_auth = bool(auth and auth.requires_auth(getattr(config, "deployment_mode", "local")))
+        if not requires_auth and self._is_loopback_client(websocket):
+            return True
+        if auth is None:
+            return False
+        return bool(auth.request_authenticated(self._request_headers(websocket)))
+
     async def handle_socket(self, websocket):
+        if not self._connection_authorized(websocket):
+            await websocket.send(json.dumps({
+                "id": None,
+                "ok": False,
+                "error": "authentication required for non-local gateway connections",
+            }))
+            await websocket.close(code=1008, reason="authentication required")
+            return
         async for raw in websocket:
             response_id = None
             try:
