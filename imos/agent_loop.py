@@ -41,6 +41,7 @@ class AgentLoop:
         "hibernate",
         "sleep",
     }
+    SENSITIVE_READ_TOOLS = {"clipboard_read", "get_env", "registry_read"}
     DESTRUCTIVE_SHELL = re.compile(
         r"(^|[;&|\s])(rm\s+-rf?|rmdir|del\s+/[fq]|remove-item|format(?:\s|$)|"
         r"shutdown|restart-computer|stop-process|taskkill|reg\s+(add|delete)|"
@@ -163,6 +164,13 @@ class AgentLoop:
     def _needs_confirmation(self, name: str, arguments: dict[str, Any]) -> str | None:
         if name in self.DESTRUCTIVE_TOOLS:
             return f"{name} changes or removes system data"
+        if name in self.SENSITIVE_READ_TOOLS:
+            return f"{name} may expose private system information"
+        if name == "read_file":
+            path_parts = [part.lower() for part in Path(str(arguments.get("path", ""))).parts]
+            sensitive_names = {".env", ".ssh", ".aws", ".azure", "credentials", "secrets", "id_rsa", "id_ed25519"}
+            if any(part in sensitive_names or any(token in part for token in ("password", "secret", "token", "private_key")) for part in path_parts):
+                return "the file path appears to contain credentials or other sensitive information"
         if name in {"submit", "upload_file", "replay_actions"}:
             return f"{name} can submit information or make changes on a website"
         if name == "click":
