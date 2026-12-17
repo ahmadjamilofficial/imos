@@ -100,7 +100,7 @@ class IMOSOrchestrator:
 
     def _is_high_risk(self, prompt: str) -> bool:
         lowered = prompt.lower()
-        return any(token in lowered for token in ["delete", "shutdown", "restart", "charge", "pay", "kill process", "registry"])
+        return any(token in lowered for token in ["delete", "remove all matches", "remove unwanted files", "remove junk files", "remove temporary files", "clean my pc", "shutdown", "restart", "charge", "pay", "kill process", "registry"])
 
     async def _fan_out_notifications(self, message: str) -> None:
         outputs = self.registry.get_by_type("messaging")
