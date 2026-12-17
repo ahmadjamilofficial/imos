@@ -380,10 +380,12 @@ def test_clerk_auth_manager_local_session_validation():
     manager = ClerkAuthManager(scratch, "pk_test_bmVhdC1zcGFuaWVsLTExLmNsZXJrLmFjY291bnRzLmRldiQ", True, "hook-secret")
     manager.verify_clerk_token = lambda token: {"sub": "user_123", "sid": "sess_abc"}  # type: ignore[method-assign]
     state = manager.complete_login("jwt-token", "user@example.com")
-    assert state.local_session_id == "sess_abc"
-    assert manager.validate_cookie("connect_session=sess_abc") is True
+    assert state.local_session_id != "sess_abc"
+    assert manager.validate_cookie(f"connect_session={state.local_session_id}") is True
+    assert manager.validate_cookie("connect_session=sess_abc") is False
     assert manager.validate_bearer("Bearer hook-secret") is True
-    assert manager.request_authenticated({"Cookie": "connect_session=sess_abc"}) is True
+    assert manager.request_authenticated({"Cookie": f"connect_session={state.local_session_id}"}) is True
+    assert manager.request_authenticated({"Authorization": "Bearer hook-secret"}) is False
     manager.clear_state()
     shutil.rmtree(scratch, ignore_errors=True)
 
