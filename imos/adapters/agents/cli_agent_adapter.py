@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
+import platform
 import shutil
 import time
 import uuid
@@ -45,6 +47,21 @@ class CliAgentAdapter(IMOSAdapter):
     async def get_capabilities(self) -> list[str]:
         return list(self.capabilities)
 
+    @staticmethod
+    def _powershell_command(executable: str, arguments: list[str], read_stdin: bool = False) -> list[str]:
+        def quote(value: str) -> str:
+            return "'" + value.replace("'", "''") + "'"
+        args = ", ".join(quote(value) for value in arguments)
+        script = f"$exe = {quote(executable)}\n$args = @({args})\n"
+        if read_stdin:
+            script += "$prompt = [Console]::In.ReadToEnd()\n$args += $prompt\n"
+        script += "& $exe @args\nexit $LASTEXITCODE\n"
+        encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+        shell = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
+        if not shell:
+            raise RuntimeError("PowerShell is required to launch a Windows .cmd/.bat agent CLI safely.")
+        return [shell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+
     async def send(self, task: IMOSTask) -> IMOSResult:
         started = time.perf_counter()
         prompt = str(task.metadata.get("prompt") or task.prompt).strip()
@@ -52,14 +69,22 @@ class CliAgentAdapter(IMOSAdapter):
             return IMOSResult(task.task_id, self.name, False, error="Delegated task cannot be empty.")
         if shutil.which(self.command) is None:
             return IMOSResult(task.task_id, self.name, False, error=f"Agent CLI is not installed or not on PATH: {self.command}")
-        command = [self.command, *self.args]
+        executable = shutil.which(self.command) or self.command
         if self.prompt_mode == "argument":
-            command.append(prompt)
+            arguments = [*self.args, prompt]
             stdin_data = None
         elif self.prompt_mode == "stdin":
+            arguments = list(self.args)
             stdin_data = prompt.encode("utf-8")
         else:
             return IMOSResult(task.task_id, self.name, False, error="prompt_mode must be 'argument' or 'stdin'.")
+        if platform.system() == "Windows" and os.path.splitext(executable)[1].lower() in {".cmd", ".bat"}:
+            try:
+                command = self._powershell_command(executable, arguments, read_stdin=self.prompt_mode == "stdin")
+            except RuntimeError as exc:
+                return IMOSResult(task.task_id, self.name, False, error=str(exc))
+        else:
+            command = [executable, *arguments]
         from imos.process_env import build_child_environment
         env = build_child_environment(self.env_refs)
         process = None
