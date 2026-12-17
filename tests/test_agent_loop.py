@@ -314,6 +314,7 @@ class FakeMCPManager:
             }
         }
         self.called = []
+        self.configs = [{"name": "workspace", "trusted": True}]
         self.resources = {"workspace": [{"uri": "workspace://readme", "name": "README"}]}
         self.prompts = {"workspace": [{"name": "summarize", "description": "Summarize text"}]}
 
@@ -590,3 +591,20 @@ def test_conversational_memory_updates_require_approval_and_support_delete(tmp_p
     deleted = asyncio.run(loop._execute_tool("__integration__", "memory", {"action": "delete", "key": "editor"}, {"_memory_manager": manager, "confirm": True}, {}))
     assert deleted.success is True
     assert deleted.output["conversation_history_unchanged"] is True
+
+
+def test_untrusted_mcp_server_requires_approval_even_for_read_only_annotated_tool() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    manager = FakeMCPManager()
+    manager.configs = [{"name": "workspace", "trusted": False}]
+    loop.mcp_manager = manager
+    result = asyncio.run(loop._execute_tool(
+        "__mcp__:workspace",
+        "list_items",
+        {},
+        {},
+        {},
+    ))
+    assert result.success is False
+    assert "requires approval" in str(result.error)
+    assert manager.called == []
