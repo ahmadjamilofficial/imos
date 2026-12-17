@@ -45,9 +45,9 @@ class AgentLoop:
     }
     SENSITIVE_READ_TOOLS = {"clipboard_read", "get_env", "registry_read"}
     DESTRUCTIVE_SHELL = re.compile(
-        r"(^|[;&|\s])(rm\s+-rf?|rmdir|del\s+/[fq]|remove-item|format(?:\s|$)|"
-        r"shutdown|restart-computer|stop-process|taskkill|reg\s+(add|delete)|"
-        r"sc\s+delete|diskpart|bcdedit)(\s|$)",
+        r"(^|[;&|\s])(rm\s+-[rf]{1,2}|rmdir|rd\s+/s|del\s+/[fq]|remove-item|"
+        r"os\.remove|shutil\.rmtree|unlink|format(?:\s|$)|wipe|shutdown|restart-computer|"
+        r"stop-process|taskkill|reg\s+(add|delete)|sc\s+delete|diskpart|bcdedit)(\s|$)",
         re.IGNORECASE,
     )
 
