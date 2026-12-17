@@ -53,7 +53,7 @@ The MCP tool surface is intentionally narrower than the local agent loop. It doe
 
 ## Canonical entrypoints
 
-The default `imos` command, the `connect` and `connectai` console aliases, and `python connect.py` now launch the same `IMOSSessionRuntime` and `IMOSOrchestrator` path. The previous monolithic assistant is retained only as the explicit `connect-legacy` compatibility command; it is not the default runtime.
+The default `imos` command, the `connect` and `connectai` console aliases, and `python connect.py` now launch the same `IMOSSessionRuntime` and `IMOSOrchestrator` path. The previous monolithic assistant remains in the source tree for reference but is not used by the standard launchers.
 
 
 ## Specialist delegation
