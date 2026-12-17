@@ -119,8 +119,22 @@ def test_conditional_workflow_counts_nested_steps_toward_global_limit(tmp_path: 
 def test_conditional_workflow_rejects_excessive_nesting(tmp_path: Path):
     workflows = tmp_path / "workflows"
     workflows.mkdir()
-    nested = "  - type: condition\n    condition:\n      path: payload.flag\n      equals: true\n    then:\n"
-    content = "name: deep\nsteps:\n" + nested * 10 + "      - type: prompt\n        content: deep\n"
+    lines = ["name: deep", "steps:"]
+    indent = 2
+    for _ in range(10):
+        lines.extend([
+            " " * indent + "- type: condition",
+            " " * (indent + 2) + "condition:",
+            " " * (indent + 4) + "path: payload.flag",
+            " " * (indent + 4) + "equals: true",
+            " " * (indent + 2) + "then:",
+        ])
+        indent += 4
+    lines.extend([
+        " " * indent + "- type: prompt",
+        " " * (indent + 2) + "content: deep",
+    ])
+    content = "\n".join(lines)
     (workflows / "deep.yaml").write_text(content, encoding="utf-8")
     engine = WorkflowEngine(workflows, lambda name, args: {"ok": True})
 
