@@ -49,3 +49,44 @@ def test_mcp_tool_schemas_are_discovered_dynamically() -> None:
     assert openai[0]["function"]["name"] == "mcp__github__create_issue"
     assert anthropic[0]["name"] == "mcp__github__create_issue"
     assert mapping["mcp__github__create_issue"] == ("github", "create_issue")
+
+
+def test_real_stdio_mcp_server_discovery_and_tool_invocation(tmp_path) -> None:
+    import asyncio
+    import sys
+
+    server_program = """
+from mcp.server.fastmcp import FastMCP
+server = FastMCP("imos-test-server")
+@server.tool()
+def add_numbers(a: int, b: int) -> int:
+    return a + b
+@server.resource("test://greeting")
+def greeting() -> str:
+    return "hello from MCP"
+@server.prompt()
+def summarize(text: str) -> str:
+    return "Summarize this: " + text
+server.run(transport="stdio")
+"""
+
+    async def exercise() -> None:
+        manager = mcp_client.MCPClientManager(configs=[{
+            "name": "test_server",
+            "transport": "stdio",
+            "command": sys.executable,
+            "args": ["-c", server_program],
+            "cwd": str(tmp_path),
+            "enabled": True,
+        }])
+        async with manager:
+            status = manager.list_status()
+            assert status and status[0]["connected"] is True
+            assert "mcp__test_server__add_numbers" in manager.tools
+            result = await manager.call_tool("test_server", "add_numbers", {"a": 2, "b": 3})
+            assert result["isError"] is False
+            assert any("5" in item.get("text", "") for item in result["content"])
+            assert manager.resources["test_server"][0]["uri"] == "test://greeting"
+            assert manager.prompts["test_server"][0]["name"] == "summarize"
+
+    asyncio.run(exercise())
