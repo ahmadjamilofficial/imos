@@ -32,5 +32,11 @@ jobs:
         run: python -m imos.cli --help
       - name: Build distributable wheel
         run: python -m pip wheel . --no-deps --wheel-dir dist
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: imos-wheel
+          path: dist/*.whl
+          if-no-files-found: error
       - name: Run gateway runtime tests
         run: python -m pytest -q test_gateway_runtime.py tests/test_imos_safety.py tests/test_agent_loop.py tests/test_mcp_server.py tests/test_cli_runtime.py tests/test_session_runtime.py tests/test_context_privacy.py tests/test_orchestrator_agentic.py tests/test_webapp_lazy_imports.py
