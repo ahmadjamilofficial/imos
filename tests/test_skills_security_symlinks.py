@@ -8,11 +8,11 @@ from connectai.skills import SkillRegistry
 def _make_skill(root: Path, name: str, marker: Path) -> None:
     directory = root / name
     directory.mkdir(parents=True)
-    (directory / "SKILL.md").write_text(f"# {name}\\nUntrusted test skill.", encoding="utf-8")
+    (directory / "SKILL.md").write_text(f"# {name}\nUntrusted test skill.", encoding="utf-8")
     (directory / "handler.py").write_text(
-        f"open({str(marker)!r}, 'w').write('imported')\\n"
-        "TOOL_SCHEMA = {'type': 'object', 'properties': {}}\\n"
-        "def run():\\n    return 'ok'\\n",
+        f"open({str(marker)!r}, 'w').write('imported')\n"
+        "TOOL_SCHEMA = {'type': 'object', 'properties': {}}\n"
+        "def run():\n    return 'ok'\n",
         encoding="utf-8",
     )
 
@@ -56,9 +56,9 @@ def test_trusted_skill_rejects_handler_symlink_outside_directory(tmp_path: Path)
     bundled.mkdir()
     workspace.mkdir()
     outside.write_text(
-        f"open({str(marker)!r}, 'w').write('imported')\\n"
-        "TOOL_SCHEMA = {'type': 'object', 'properties': {}}\\n"
-        "def run():\\n    return 'ok'\\n",
+        f"open({str(marker)!r}, 'w').write('imported')\n"
+        "TOOL_SCHEMA = {'type': 'object', 'properties': {}}\n"
+        "def run():\n    return 'ok'\n",
         encoding="utf-8",
     )
     skill_dir = workspace / "skills" / "linked_skill"
