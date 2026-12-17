@@ -34,6 +34,7 @@ setup(
         "PyJWT[crypto]>=2.10.1",
         "PyYAML>=6.0.2",
         "python-dotenv>=1.0.0",
+        "keyring>=25.0.0",
         "fastapi>=0.115.0",
         "uvicorn>=0.30.0",
     ],
