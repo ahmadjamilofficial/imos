@@ -49,3 +49,8 @@ The suite covers gateway behavior, destructive-action approval, model-directed t
 IMOS exposes MCP over stdio for IDE clients and a basic JSON-RPC HTTP endpoint at `/mcp` when started with `--http`. The server advertises tool input schemas, negotiates supported protocol versions, handles initialization notifications, and returns JSON-RPC errors for unknown methods or invalid parameters.
 
 The MCP tool surface is intentionally narrower than the local agent loop. It does not expose external messaging or Git commits, refuses overwrites and credential-like file reads, and blocks recognized destructive shell commands. The HTTP endpoint is a basic request/response transport; stdio is the primary integration path configured for Cursor and Windsurf.
+
+
+## Canonical entrypoints
+
+The default `imos` command, the `connect` and `connectai` console aliases, and `python connect.py` now launch the same `IMOSSessionRuntime` and `IMOSOrchestrator` path. The previous monolithic assistant is retained only as the explicit `connect-legacy` compatibility command; it is not the default runtime.
