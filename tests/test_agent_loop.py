@@ -157,6 +157,7 @@ def test_agent_loop_gates_destructive_alternate_execution_paths() -> None:
     assert loop._needs_confirmation("power_management", {"action": "shutdown"})
     assert loop._needs_confirmation("move_file", {"src": "old.txt", "dst": "new.txt"})
     assert loop._needs_confirmation("read_file", {"path": ".env.local"})
+    assert loop._needs_confirmation("write_file", {"path": ".env"})
     assert loop._needs_confirmation("keyboard_mouse", {"action": "click", "x": 10, "y": 20})
     assert loop._needs_confirmation("keyboard_mouse", {"action": "press", "key": "enter"})
     assert loop._needs_confirmation("start_process", {"command": "python server.py"})
