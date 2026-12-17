@@ -234,10 +234,27 @@ def load_providers() -> list[dict[str, Any]]:
     if not isinstance(rows, list):
         return []
     providers = [_normalize_provider(row, index=index) for index, row in enumerate(rows) if isinstance(row, dict)]
+    for item in providers:
+        if not item.get("api_key"):
+            env_name = str(item.get("api_key_env") or "")
+            if env_name and os.environ.get(env_name):
+                item["api_key"] = os.environ[env_name]
+            elif item.get("keyring_name"):
+                try:
+                    import keyring
+                    item["api_key"] = keyring.get_password("imos.model_manager", str(item["keyring_name"])) or ""
+                except Exception:
+                    item["api_key"] = ""
     if providers and not any(item.get("is_default") for item in providers):
         providers[0]["is_default"] = True
         save_providers(providers)
     return providers
+
+
+def _provider_key_env(provider_id: str) -> str:
+    import re
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", provider_id).strip("_").upper() or "MODEL"
+    return f"IMOS_MODEL_{slug}_API_KEY"
 
 
 def save_providers(providers: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -247,9 +264,31 @@ def save_providers(providers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     default_id = next((item["id"] for item in normalized if item.get("is_default")), "")
     if not default_id and enabled:
         default_id = enabled[0]["id"]
+    persisted: list[dict[str, Any]] = []
     for item in normalized:
         item["is_default"] = bool(default_id and item["id"] == default_id)
-    CONFIG_PATH.write_text(json.dumps(normalized, indent=2), encoding="utf-8")
+        secret = str(item.get("api_key") or "")
+        if secret:
+            key_name = str(item.get("keyring_name") or item["id"])
+            env_name = str(item.get("api_key_env") or _provider_key_env(key_name))
+            try:
+                import keyring
+                keyring.set_password("imos.model_manager", key_name, secret)
+                item["keyring_name"] = key_name
+                item["api_key_env"] = env_name
+                item["api_key"] = ""
+            except Exception as exc:
+                if not os.environ.get(env_name):
+                    raise RuntimeError(
+                        "The OS credential store is unavailable. Set "
+                        + env_name
+                        + " in your environment and rerun model setup without entering a key."
+                    ) from exc
+                item["keyring_name"] = key_name
+                item["api_key_env"] = env_name
+                item["api_key"] = ""
+        persisted.append(dict(item))
+    CONFIG_PATH.write_text(json.dumps(persisted, indent=2), encoding="utf-8")
     return normalized
 
 
