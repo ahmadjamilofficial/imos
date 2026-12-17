@@ -46,7 +46,8 @@ def test_complete_login_uses_verified_clerk_claims(tmp_path: Path, monkeypatch):
 
     assert state.signed_in is True
     assert state.user_id == "user-1"
-    assert state.local_session_id == "session-1"
+    assert state.local_session_id != "session-1"
+    assert state.local_session_hash
     assert state.email == "user@example.test"
     assert saved == [state]
 
@@ -66,6 +67,7 @@ def test_session_token_is_not_persisted_in_plaintext_and_bearer_still_validates(
     manager.save_state(AuthState(signed_in=True, local_session_id="session-1", token="sensitive-jwt"))
     persisted = manager.state_path.read_text(encoding="utf-8")
 
+    assert "session-1" not in persisted
     assert "sensitive-jwt" not in persisted
     assert "token_hash" in persisted
     assert manager.validate_bearer("Bearer sensitive-jwt") is True
@@ -105,7 +107,35 @@ def test_complete_login_ignores_unverified_callback_email(tmp_path: Path, monkey
 def test_cli_issued_imos_session_cookie_is_accepted(tmp_path: Path, monkeypatch):
     manager = ClerkAuthManager(tmp_path)
     monkeypatch.setattr(manager, "verify_clerk_token", lambda token: {"sub": "user-1", "sid": "session-1"})
-    manager.complete_login("verified-token")
+    state = manager.complete_login("verified-token")
 
-    assert manager.validate_cookie("imos_session=session-1") is True
-    assert manager.validate_cookie("connect_session=session-1") is True
+    assert state.local_session_id != "session-1"
+    assert manager.validate_cookie(f"imos_session={state.local_session_id}") is True
+    assert manager.validate_cookie(f"connect_session={state.local_session_id}") is True
+    assert manager.validate_cookie("imos_session=session-1") is False
+
+
+def test_webhook_bearer_is_not_valid_for_interactive_gateway_requests(tmp_path: Path):
+    manager = ClerkAuthManager(tmp_path, webhook_bearer_token="webhook-secret")
+
+    assert manager.validate_bearer("Bearer webhook-secret") is True
+    assert manager.request_authenticated({"Authorization": "Bearer webhook-secret"}) is False
+
+
+def test_local_cookie_token_is_hashed_at_rest(tmp_path: Path, monkeypatch):
+    import json
+    from gateway_runtime.auth import AuthState
+
+    manager = ClerkAuthManager(tmp_path)
+    state = AuthState(
+        signed_in=True,
+        local_session_id="random-local-cookie-token",
+        token="clerk-session-jwt",
+    )
+    manager.save_state(state)
+    payload = json.loads(manager.state_path.read_text(encoding="utf-8"))
+
+    assert "local_session_id" not in payload
+    assert "random-local-cookie-token" not in json.dumps(payload)
+    assert payload["local_session_hash"]
+    assert manager.validate_cookie("imos_session=random-local-cookie-token") is True
