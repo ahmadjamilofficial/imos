@@ -26,11 +26,12 @@ class Orchestrator:
         if not self._thread.is_alive():
             self._thread.start()
 
-    def stop(self):
+    def stop(self, timeout: float | None = None):
         self._stop.set()
         self._queue.put({"type": "stop"})
         if self._thread.is_alive():
-            self._thread.join(timeout=2)
+            self._thread.join(timeout=timeout)
+        return not self._thread.is_alive()
 
     def _load(self) -> List[Dict[str, Any]]:
         if not self.path.exists():
