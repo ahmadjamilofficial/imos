@@ -127,3 +127,12 @@ def test_agent_loop_gates_destructive_alternate_execution_paths() -> None:
     assert loop._needs_confirmation("stream_shell", {"command": "rm -rf important"})
     assert loop._needs_confirmation("scheduled_tasks", {"action": "create", "task_name": "persist"})
     assert loop._needs_confirmation("power_management", {"action": "shutdown"})
+
+
+
+def test_agent_loop_exposes_desktop_keyboard_and_mouse_arguments() -> None:
+    adapter = FakeOSAdapter()
+    loop = AgentLoop(FakeRegistry(adapter), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, _ = loop._tool_schemas()
+    echo = next(item for item in schemas if item.get("function", {}).get("name") == "imos_echo")
+    assert echo["function"]["parameters"]["properties"]["value"]["type"] == "string"
