@@ -113,8 +113,8 @@ class OpenAIMediaBackend:
         if image_path.stat().st_size > self.MAX_IMAGE_BYTES:
             raise ValueError("image exceeds the 25 MiB analysis limit")
         mime_type, _ = mimetypes.guess_type(image_path.name)
-        if mime_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
-            raise ValueError("image must be PNG, JPEG, WEBP, or GIF")
+        if mime_type not in {"image/png", "image/jpeg", "image/webp"}:
+            raise ValueError("image must be PNG, JPEG, or WEBP")
         image_data = base64.b64encode(image_path.read_bytes()).decode("ascii")
         model = os.environ.get("IMOS_VISION_MODEL", self.VISION_MODEL_DEFAULT).strip()
         response = self.http.post(
@@ -171,6 +171,7 @@ class OpenAIMediaBackend:
         async def synthesize():
             audio_chunks = []
             transcript_chunks = []
+            completed = False
             async with factory(api_key=self._api_key(), timeout=90) as client:
                 async with client.realtime.connect(model=model) as connection:
                     await connection.session.update(session={
@@ -197,9 +198,12 @@ class OpenAIMediaBackend:
                         elif event.type == "response.done":
                             if event.response.status != "completed":
                                 raise RuntimeError(f"Realtime speech response ended: {event.response.status}")
+                            completed = True
                             break
                         elif event.type == "error":
                             raise RuntimeError(event.error.message)
+                    if not completed:
+                        raise RuntimeError("Realtime speech connection closed before the response completed.")
                     if not audio_chunks:
                         raise RuntimeError("Realtime speech response contained no audio.")
             return b"".join(audio_chunks), "".join(transcript_chunks)
