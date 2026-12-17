@@ -184,18 +184,28 @@ class OsControlAdapter(BaseOSAdapter):
 
     async def run_shell(self, command: str, timeout: int = 60, cwd: str | None = None) -> Any:
         process = await asyncio.create_subprocess_shell(command, cwd=cwd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
+        try:
+            stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            process.kill()
+            await process.wait()
+            raise
         return {"stdout": stdout.decode(), "stderr": stderr.decode(), "returncode": process.returncode}
 
     async def stream_shell(self, command: str, cwd: str | None = None) -> Any:
         process = await asyncio.create_subprocess_shell(command, cwd=cwd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         lines = []
-        while True:
-            line = await process.stdout.readline()
-            if not line:
-                break
-            lines.append(line.decode(errors="replace"))
-        await process.wait()
+        try:
+            while True:
+                line = await process.stdout.readline()
+                if not line:
+                    break
+                lines.append(line.decode(errors="replace"))
+            await process.wait()
+        except asyncio.CancelledError:
+            process.kill()
+            await process.wait()
+            raise
         return {"stdout": "".join(lines), "returncode": process.returncode}
 
     async def registry_read(self, hive: str, path: str, name: str) -> Any:
