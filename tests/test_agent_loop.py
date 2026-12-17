@@ -51,9 +51,10 @@ class FakeBrowserAdapter:
 
 
 class FakeRegistry:
-    def __init__(self, adapter, browser=None) -> None:
+    def __init__(self, adapter, browser=None, models=None) -> None:
         self.adapter = adapter
         self.browser = browser
+        self.models = list(models or [])
 
     def get(self, name: str):
         if name == "local_os":
@@ -63,7 +64,11 @@ class FakeRegistry:
         return None
 
     def get_by_type(self, adapter_type: str):
-        return [self.adapter] if adapter_type == "os" else []
+        if adapter_type == "os":
+            return [self.adapter]
+        if adapter_type == "model":
+            return self.models
+        return []
 
 
 class FakeModel:
@@ -192,3 +197,32 @@ def test_agent_loop_discovers_browser_capabilities_dynamically() -> None:
 
     assert any(item.get("function", {}).get("name") == "imos_browser_navigate" for item in schemas)
     assert tool_map["imos_browser_navigate"] == ("local_browser", "navigate")
+
+
+
+class FakeDelegateModel:
+    name = "reviewer-model"
+    provider_name = "openai"
+
+    async def send(self, task):
+        return IMOSResult(
+            task.task_id,
+            self.name,
+            True,
+            output="Independent review: the design is coherent; add a recovery test.",
+        )
+
+
+def test_agent_loop_can_delegate_analysis_to_an_alternate_model() -> None:
+    adapter = FakeOSAdapter()
+    primary = FakeModel("imos_delegate_task", {"task": "Review the agent architecture.", "focus": "security"})
+    reviewer = FakeDelegateModel()
+    registry = FakeRegistry(adapter, models=[primary, reviewer])
+    loop = AgentLoop(registry, primary)
+    result = asyncio.run(loop.run("Review the current design."))
+
+    assert result.metadata["completed"] is True
+    delegated = result.subtask_results[0]
+    assert delegated.metadata["delegated"] is True
+    assert delegated.metadata["delegate_name"] == "reviewer-model"
+    assert "Independent review" in delegated.output["analysis"]
