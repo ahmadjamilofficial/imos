@@ -1,27 +1,32 @@
-from imos.adapters.webapps.airtable_adapter import AirtableAdapter
-from imos.adapters.webapps.asana_adapter import AsanaAdapter
-from imos.adapters.webapps.browser_adapter import BrowserAdapter
-from imos.adapters.webapps.google_workspace_adapter import GoogleWorkspaceAdapter
-from imos.adapters.webapps.jira_adapter import JiraAdapter
-from imos.adapters.webapps.linear_adapter import LinearAdapter
-from imos.adapters.webapps.make_adapter import MakeAdapter
-from imos.adapters.webapps.microsoft365_adapter import Microsoft365Adapter
-from imos.adapters.webapps.notion_adapter import NotionAdapter
-from imos.adapters.webapps.rest_api_adapter import RestApiAdapter
-from imos.adapters.webapps.trello_adapter import TrelloAdapter
-from imos.adapters.webapps.zapier_adapter import ZapierAdapter
+"""Web application adapters, loaded lazily to keep optional integrations isolated."""
 
-__all__ = [
-    "AirtableAdapter",
-    "AsanaAdapter",
-    "BrowserAdapter",
-    "GoogleWorkspaceAdapter",
-    "JiraAdapter",
-    "LinearAdapter",
-    "MakeAdapter",
-    "Microsoft365Adapter",
-    "NotionAdapter",
-    "RestApiAdapter",
-    "TrelloAdapter",
-    "ZapierAdapter",
-]
+from importlib import import_module
+from typing import Any
+
+
+_EXPORTS = {
+    "AirtableAdapter": "airtable_adapter",
+    "AsanaAdapter": "asana_adapter",
+    "BrowserAdapter": "browser_adapter",
+    "GoogleWorkspaceAdapter": "google_workspace_adapter",
+    "JiraAdapter": "jira_adapter",
+    "LinearAdapter": "linear_adapter",
+    "MakeAdapter": "make_adapter",
+    "Microsoft365Adapter": "microsoft365_adapter",
+    "NotionAdapter": "notion_adapter",
+    "RestApiAdapter": "rest_api_adapter",
+    "TrelloAdapter": "trello_adapter",
+    "ZapierAdapter": "zapier_adapter",
+}
+
+__all__ = list(_EXPORTS)
+
+
+def __getattr__(name: str) -> Any:
+    module_name = _EXPORTS.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module = import_module(f".{module_name}", __name__)
+    value = getattr(module, name)
+    globals()[name] = value
+    return value
