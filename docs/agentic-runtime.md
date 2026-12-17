@@ -66,7 +66,7 @@ When a second model adapter is configured, the primary agent may delegate a focu
 IMOS passes recent user/assistant history into each agent turn. During execution it records compact, redacted progress summaries rather than full tool outputs, so a later turn can see which actions succeeded or failed without persisting arbitrary file contents or command output. If a session remains marked as running for more than ten minutes, reopening it marks it interrupted and adds a note to recheck the live state before continuing. Reopening a named session with `imos chat --session <name>` lets the agent continue from that recorded context; it must inspect current state instead of blindly replaying prior side effects.
 
 
-The Windows workflow runs a native smoke test for process inspection and a harmless shell command. It does not simulate mouse clicks or type into a real desktop, so a final interactive Windows test is still needed for those device-dependent capabilities.
+The Windows workflow runs native smoke tests for process inspection, a harmless shell command, and a complete model-tool-call round trip through the real Windows OS adapter. It does not simulate mouse clicks or type into a real desktop, so those device-dependent capabilities still need an interactive test on the target machine.
 
 
 The CLI's `--adapters`/model selection is honored when it identifies a configured model adapter. `--beast` enables broader multi-model analysis: the primary agent can request independent reviews from selected alternate models, while remaining responsible for validating their findings and executing the work.
