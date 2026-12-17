@@ -540,3 +540,26 @@ def test_conversational_external_agent_setup_is_approved_and_not_trusted_by_defa
     assert allowed.success is True
     assert saved["trusted"] is False
     assert saved["adapter_type"] == "agent"
+
+
+def test_agent_loop_cancels_an_inflight_model_request() -> None:
+    class SlowModel(FakeModel):
+        async def send(self, task):
+            await asyncio.sleep(5)
+            return IMOSResult(task.task_id, self.name, True, output={"text": "late response"})
+
+    flag = {"cancel": False}
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), SlowModel("imos_echo", {"value": "unused"}))
+
+    async def exercise():
+        async def request_cancel():
+            await asyncio.sleep(0.1)
+            flag["cancel"] = True
+        cancellation = asyncio.create_task(request_cancel())
+        result = await loop.run("Long task", context={"_cancel_requested": lambda: flag["cancel"]})
+        await cancellation
+        return result
+
+    result = asyncio.run(exercise())
+    assert result.metadata["cancelled"] is True
+    assert result.metadata["completed"] is False
