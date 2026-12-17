@@ -314,6 +314,15 @@ class FakeMCPManager:
             }
         }
         self.called = []
+        self.resources = {"workspace": [{"uri": "workspace://readme", "name": "README"}]}
+        self.prompts = {"workspace": [{"name": "summarize", "description": "Summarize text"}]}
+
+    async def read_resource(self, server, uri):
+        return type("ResourceResult", (), {"contents": [type("Resource", (), {"uri": uri, "mimeType": "text/plain", "text": "resource contents"})()]})()
+
+    async def get_prompt(self, server, prompt_name, arguments):
+        message = type("PromptMessage", (), {"role": "user", "content": type("PromptText", (), {"text": "prompt contents"})()})()
+        return type("PromptResult", (), {"messages": [message]})()
 
     def tool_definitions(self, anthropic: bool = False):
         definition = self.tools["mcp__workspace__list_items"]
@@ -487,3 +496,21 @@ def test_mcp_management_requires_approval_and_stores_only_env_references(tmp_pat
     saved = (tmp_path / "mcp_servers.yaml").read_text(encoding="utf-8")
     assert "GITHUB_TOKEN" in saved
     assert "secret-value" not in saved
+
+
+def test_agent_loop_exposes_and_reads_mcp_resources_and_prompts() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    manager = FakeMCPManager()
+    loop.mcp_manager = manager
+    schemas, mapping = loop._tool_schemas()
+    names = {item.get("function", {}).get("name") for item in schemas}
+    assert "imos_mcp_read_resource" in names
+    assert "imos_mcp_get_prompt" in names
+    assert mapping["imos_mcp_read_resource"] == ("__integration__", "mcp_resource")
+
+    resource = asyncio.run(loop._execute_tool("__integration__", "mcp_resource", {"server": "workspace", "uri": "workspace://readme"}, {}, {}))
+    prompt = asyncio.run(loop._execute_tool("__integration__", "mcp_prompt", {"server": "workspace", "prompt_name": "summarize"}, {}, {}))
+    assert resource.success is True
+    assert resource.output["contents"][0]["text"] == "resource contents"
+    assert prompt.success is True
+    assert prompt.output["messages"][0]["content"] == "prompt contents"
