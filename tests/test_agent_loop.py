@@ -155,6 +155,8 @@ def test_agent_loop_gates_destructive_alternate_execution_paths() -> None:
     assert loop._needs_confirmation("stream_shell", {"command": "rm -rf important"})
     assert loop._needs_confirmation("scheduled_tasks", {"action": "create", "task_name": "persist"})
     assert loop._needs_confirmation("power_management", {"action": "shutdown"})
+    assert loop._needs_confirmation("move_file", {"src": "old.txt", "dst": "new.txt"})
+    assert loop._needs_confirmation("read_file", {"path": ".env.local"})
 
 
 
