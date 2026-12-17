@@ -152,7 +152,9 @@ class ClerkAuthManager:
         if not user_id:
             raise ValueError("verified session token is missing the subject claim")
         session_id = str(claims.get("sid") or user_id)
-        email = email or str(claims.get("email") or "")
+        # Never trust an email copied from browser request JSON; only a claim
+        # inside the verified Clerk JWT may populate the local identity.
+        email = str(claims.get("email") or "")
 
         state = AuthState(
             signed_in=True,
@@ -173,11 +175,15 @@ class ClerkAuthManager:
             cookie.load(cookie_header)
         except Exception:
             return False
-        session = cookie.get("connect_session")
+        session = cookie.get("imos_session") or cookie.get("connect_session")
         if not session:
             return False
         state = self.load_state()
-        return bool(state.signed_in and state.local_session_id and session.value == state.local_session_id)
+        return bool(
+            state.signed_in
+            and state.local_session_id
+            and hmac.compare_digest(session.value, state.local_session_id)
+        )
 
     def validate_bearer(self, auth_header: str) -> bool:
         if not auth_header:
