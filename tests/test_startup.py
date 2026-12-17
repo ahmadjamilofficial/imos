@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import plistlib
+
+import pytest
+
 from imos.startup import StartupManager
 
 
@@ -66,3 +70,20 @@ def test_os_adapter_startup_tool_requires_confirmation(tmp_path, monkeypatch) ->
     ))
     assert result["name"] == "dashboard"
     assert __import__("asyncio").run(adapter.startup_automation(action="list"))["entries"]
+
+
+def test_macos_startup_uses_launch_agent_and_native_open_command(tmp_path) -> None:
+    manager = StartupManager(home=tmp_path, platform_name="darwin")
+    result = manager.create("dashboard", "python", ["app.py"], cwd=str(tmp_path), url="http://127.0.0.1:8000")
+    payload = plistlib.loads((tmp_path / "Library" / "LaunchAgents" / "com.imos.startup.dashboard.plist").read_bytes())
+    script = (tmp_path / "Library" / "LaunchAgents" / "imos-startup-dashboard.sh").read_text(encoding="utf-8")
+    assert payload["RunAtLoad"] is True
+    assert "command -v open" in script
+    assert "xdg-open" not in script
+    assert result["platform"] == "macos"
+
+
+def test_startup_automation_rejects_non_http_browser_urls(tmp_path) -> None:
+    manager = StartupManager(home=tmp_path, platform_name="linux")
+    with pytest.raises(ValueError, match="http or https"):
+        manager.create("bad-url", "python", url="file:///etc/passwd")
