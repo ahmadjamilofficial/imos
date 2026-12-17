@@ -392,11 +392,25 @@ def adapters_add(adapter_type: str, name: str, provider: str | None, model: str 
     model = model if model is not None else click.prompt("Model (optional)", default="", show_default=False)
     api_key = api_key if api_key is not None else click.prompt("API key (optional)", default="", hide_input=True, show_default=False)
     base_url = base_url if base_url is not None else click.prompt("Base URL (optional)", default="", show_default=False)
+    if adapter_type == "model":
+        from imos.model_providers import add_model_connection
+        try:
+            saved = add_model_connection(
+                name=name,
+                provider=provider,
+                model=model,
+                base_url=base_url,
+                api_key=api_key,
+            )
+        except (RuntimeError, ValueError) as exc:
+            raise click.ClickException(str(exc)) from exc
+        click.echo(json.dumps(saved, indent=2))
+        return
     config = {"name": name, "adapter_type": adapter_type, "provider": provider}
     if model:
         config["model"] = model
     if api_key:
-        config["api_key"] = api_key
+        raise click.ClickException("Secrets are not stored in adapter YAML. Configure credentials through the OS keychain or an environment variable.")
     if base_url:
         config["base_url"] = base_url
     save_adapter_config(name, config)
@@ -422,6 +436,87 @@ def adapters_test(name: str) -> None:
 def adapters_remove(name: str) -> None:
     remove_adapter_config(name)
     click.echo(f"Removed adapter {name}")
+
+
+@cli.group("model", invoke_without_command=True)
+@click.pass_context
+def model_group(ctx: click.Context) -> None:
+    """Manage primary, specialist, hosted, and local AI model connections."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@model_group.command("add")
+@click.argument("name")
+@click.option("--provider", default="custom", help="Provider preset: openai, anthropic, groq, openrouter, deepseek, gemini, ollama, lmstudio, vllm, custom.")
+@click.option("--model", "model_id", default=None, help="Exact model/deployment ID.")
+@click.option("--base-url", default=None, help="API endpoint for compatible or self-hosted servers.")
+@click.option("--api-key-env", default="", help="Environment variable containing the API key.")
+@click.option("--api-key", default=None, help="Avoid this option in shell history; interactive hidden prompt is safer.")
+@click.option("--default", "set_default", is_flag=True, help="Use this model as IMOS's default reasoning/synthesis model.")
+def model_add(name: str, provider: str, model_id: str | None, base_url: str | None, api_key_env: str, api_key: str | None, set_default: bool) -> None:
+    from imos.model_providers import PROVIDER_PRESETS, add_model_connection
+    preset = PROVIDER_PRESETS.get(provider.strip().lower(), PROVIDER_PRESETS["custom"])
+    selected_model = model_id or click.prompt("Model ID", default=preset["model"] or "")
+    endpoint = base_url if base_url is not None else preset["base_url"]
+    selected_key = api_key
+    if selected_key is None and provider not in {"ollama", "lmstudio", "vllm"} and not api_key_env:
+        selected_key = click.prompt("API key (leave blank to use the configured environment variable)", default="", hide_input=True, show_default=False)
+    try:
+        saved = add_model_connection(name, provider, selected_model, endpoint, selected_key or "", api_key_env, set_default)
+    except (RuntimeError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(saved, indent=2))
+
+
+@model_group.command("list")
+def model_list() -> None:
+    from imos.model_providers import model_connection_status
+    click.echo(json.dumps(model_connection_status(), indent=2))
+
+
+@model_group.command("test")
+@click.argument("name")
+def model_test(name: str) -> None:
+    async def _test():
+        registry = AdapterRegistry()
+        await registry.auto_discover()
+        adapter = registry.get(name)
+        if adapter is None:
+            raise click.ClickException(f"Model connection not found: {name}")
+        healthy = await adapter.health_check()
+        click.echo(json.dumps({"name": name, "provider": getattr(adapter, "provider_name", ""), "model": adapter.config.get("model"), "healthy": healthy}, indent=2))
+        if not healthy:
+            raise click.ClickException("Model connection test failed. Check the endpoint, model ID, credentials, and provider availability.")
+    asyncio.run(_test())
+
+
+@model_group.command("use")
+@click.argument("name")
+def model_use(name: str) -> None:
+    from imos.config import load_connections_config, save_settings
+    if not any(row.get("name") == name and row.get("adapter_type") == "model" for row in list_configured_adapters()):
+        raise click.ClickException(f"Configured model not found: {name}")
+    settings = load_connections_config().get("settings", {})
+    settings["default_model"] = name
+    settings["result_synthesis_model"] = name
+    save_settings(settings)
+    click.echo(f"Default model set to {name}")
+
+
+@model_group.command("remove")
+@click.argument("name")
+def model_remove(name: str) -> None:
+    from imos.model_providers import model_connection_status
+    if not any(row.get("name") == name for row in model_connection_status()):
+        raise click.ClickException(f"Configured model not found: {name}")
+    remove_adapter_config(name)
+    try:
+        import keyring
+        keyring.delete_password("imos.model", name)
+    except Exception:
+        pass
+    click.echo(f"Removed model connection {name}")
 
 
 @cli.command()
