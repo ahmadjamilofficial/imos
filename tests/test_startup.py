@@ -39,3 +39,30 @@ def test_windows_startup_entry_uses_powershell_script_and_user_startup_folder(tm
     assert result["platform"] == "windows"
     assert result["launcher"].endswith("imos-worker.cmd")
     assert "Start-Process" in open(result["script"], encoding="utf-8").read()
+
+
+def test_os_adapter_startup_tool_requires_confirmation(tmp_path, monkeypatch) -> None:
+    from imos.adapters.os.os_control_adapter import OsControlAdapter
+
+    monkeypatch.setattr("imos.startup.Path.home", lambda: tmp_path)
+    adapter = OsControlAdapter()
+    denied = None
+    try:
+        denied = __import__("asyncio").run(adapter.startup_automation(
+            action="create",
+            name="dashboard",
+            command="python",
+            args=["app.py"],
+        ))
+    except PermissionError:
+        pass
+    assert denied is None
+    result = __import__("asyncio").run(adapter.startup_automation(
+        action="create",
+        name="dashboard",
+        command="python",
+        args=["app.py"],
+        confirm=True,
+    ))
+    assert result["name"] == "dashboard"
+    assert __import__("asyncio").run(adapter.startup_automation(action="list"))["entries"]
