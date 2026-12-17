@@ -54,25 +54,20 @@ class IMOSMCPServer:
             definition("imos_write_file", "Create or update a file inside the current workspace.", {
                 "path": {"type": "string"},
                 "content": {"type": "string"},
-                "confirm": {"type": "boolean", "description": "Explicitly approve overwriting an existing file."},
             }, ["path", "content"]),
             definition("imos_read_file", "Read a file inside the current workspace.", {
                 "path": {"type": "string"},
-                "confirm": {"type": "boolean", "description": "Explicitly approve reading a credential-like file."},
             }, ["path"]),
             definition("imos_run_shell", "Run a shell command in the current workspace.", {
                 "command": {"type": "string"},
-                "confirm": {"type": "boolean", "description": "Explicitly approve a command identified as destructive."},
                 "timeout": {"type": "integer", "minimum": 1, "maximum": 300},
             }, ["command"]),
             definition("imos_git_commit", "Commit already-staged changes in the current repository.", {
                 "message": {"type": "string"},
-                "confirm": {"type": "boolean", "description": "Explicitly approve creating the commit."},
             }),
             definition("imos_send_message", "Send a message through a configured messaging adapter.", {
                 "message": {"type": "string"},
                 "channel": {"type": "string"},
-                "confirm": {"type": "boolean", "description": "Explicitly approve sending the external message."},
             }, ["message"]),
             definition("imos_search_web", "Search the web and return a concise research result.", {
                 "query": {"type": "string"},
@@ -137,22 +132,22 @@ class IMOSMCPServer:
 
         if name == "imos_write_file":
             path = self._workspace_path(arguments["path"])
-            if path.exists() and not arguments.get("confirm", False):
-                return self._tool_result("Approval required: the target file already exists. No file was changed.", True)
+            if path.exists():
+                return self._tool_result("This MCP endpoint cannot approve overwrites. No file was changed; use the interactive IMOS workflow for this action.", True)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(arguments["content"], encoding="utf-8")
             return self._tool_result({"written": str(path)})
 
         if name == "imos_read_file":
             path = self._workspace_path(arguments["path"])
-            if self._sensitive_path(path) and not arguments.get("confirm", False):
-                return self._tool_result("Approval required: this path may contain credentials or private system data. No file was read.", True)
+            if self._sensitive_path(path):
+                return self._tool_result("This MCP endpoint does not expose credential-like files. No file was read.", True)
             return self._tool_result(path.read_text(encoding="utf-8", errors="replace"))
 
         if name == "imos_run_shell":
             command = str(arguments["command"])
-            if DESTRUCTIVE_SHELL.search(command) and not arguments.get("confirm", False):
-                return self._tool_result("Approval required: this command may make destructive system changes. It was not executed.", True)
+            if DESTRUCTIVE_SHELL.search(command):
+                return self._tool_result("This MCP endpoint cannot approve destructive shell commands. The command was not executed.", True)
             timeout = max(1, min(int(arguments.get("timeout", 60)), 300))
             process = await asyncio.create_subprocess_shell(
                 command,
@@ -173,8 +168,9 @@ class IMOSMCPServer:
             }, is_error=process.returncode != 0)
 
         if name == "imos_git_commit":
-            if not arguments.get("confirm", False):
-                return self._tool_result("Approval required: creating a Git commit needs explicit confirmation. No commit was created.", True)
+            return self._tool_result("Git commits are disabled through this MCP endpoint because they require explicit user review of staged changes.", True)
+            if False:  # pragma: no cover - retained only to keep the following block unreachable
+                return self._tool_result("No commit was created.", True)
             message = str(arguments.get("message") or "imos commit").replace("\n", " ").strip()
             process = await asyncio.create_subprocess_exec(
                 "git", "commit", "-m", message,
@@ -190,8 +186,9 @@ class IMOSMCPServer:
             }, is_error=process.returncode != 0)
 
         if name == "imos_send_message":
-            if not arguments.get("confirm", False):
-                return self._tool_result("Approval required: sending an external message needs explicit confirmation. Nothing was sent.", True)
+            return self._tool_result("External messaging is disabled through this MCP endpoint; use an interactive IMOS workflow to review and approve the recipient and message.", True)
+            if False:  # pragma: no cover - retained only to keep the following block unreachable
+                return self._tool_result("Nothing was sent.", True)
             adapters = self.registry.get_by_type("messaging")
             if not adapters:
                 return self._tool_result("No messaging adapters are configured.", True)
