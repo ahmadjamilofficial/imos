@@ -32,7 +32,7 @@ Run `imos` for the CLI operator, open the dashboard at http://127.0.0.1:7070, an
 
 ## Usage
 
-Run `python connect.py` for the new audited real-action REPL, or `python main.py [workspace_dir]` for the older workspace runner.
+Run `imos` or `connect` for the unified persistent agentic REPL. Use `imos chat --session <name>` to open a named session. The old assistant entrypoint remains available as `connect-legacy` for compatibility.
 
 ## Example goals
 
