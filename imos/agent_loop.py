@@ -275,7 +275,7 @@ class AgentLoop:
             return f"{name} may expose private system information"
         if name == "start_process":
             return "starting a local program or server changes system state"
-        if name == "read_file":
+        if name in {"read_file", "write_file"}:
             raw_path = Path(str(arguments.get("path", ""))).expanduser()
             try:
                 raw_path = raw_path.resolve()
@@ -285,12 +285,13 @@ class AgentLoop:
             sensitive_names = {".env", ".ssh", ".aws", ".azure", "credentials", "secrets", "id_rsa", "id_ed25519"}
             if any(
                 part in sensitive_names
-                or part.startswith(".env.")
+                or (part.startswith(".env.") and part not in {".env.example", ".env.sample", ".env.template"})
                 or part.endswith((".pem", ".p12", ".pfx", ".key"))
                 or any(token in part for token in ("password", "secret", "token", "credential", "private_key"))
                 for part in path_parts
             ):
-                return "the file path appears to contain credentials or other sensitive information"
+                action = "read" if name == "read_file" else "write"
+                return f"the file path appears to contain credentials or other sensitive information; {action} access needs approval"
         if name in {"submit", "upload_file", "replay_actions"}:
             return f"{name} can submit information or make changes on a website"
         if name == "keyboard_mouse":
