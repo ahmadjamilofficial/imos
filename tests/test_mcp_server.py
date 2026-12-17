@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 from imos.mcp_server import IMOSMCPServer
@@ -73,6 +74,6 @@ def test_mcp_installer_merges_existing_client_servers(tmp_path: Path, monkeypatc
     written = install_mcp_configs()
 
     assert str(cursor) in written
-    payload = __import__("json").loads(cursor.read_text(encoding="utf-8"))
+    payload = json.loads(cursor.read_text(encoding="utf-8"))
     assert payload["mcpServers"]["other"]["command"] == "other-tool"
     assert payload["mcpServers"]["imos"]["args"] == ["-m", "imos.mcp_server"]
