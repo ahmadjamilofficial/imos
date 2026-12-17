@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
@@ -115,14 +116,21 @@ class SkillRegistry:
         ]
 
     def _load_handler_module(self, name: str, handler_path: Path):
-        spec = importlib.util.spec_from_file_location(
-            f"connectai_skill_{name}_{abs(hash(str(handler_path)))}",
-            handler_path,
-        )
+        digest = directory_digest(handler_path.parent)[:16]
+        module_name = f"connectai_skill_{name}_{digest}"
+        existing = sys.modules.get(module_name)
+        if existing is not None:
+            return existing
+        spec = importlib.util.spec_from_file_location(module_name, handler_path)
         if spec is None or spec.loader is None:
             raise ImportError(f"Unable to load skill handler: {handler_path}")
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        sys.modules[module_name] = module
+        try:
+            spec.loader.exec_module(module)
+        except Exception:
+            sys.modules.pop(module_name, None)
+            raise
         return module
 
     def _load_skill(self, source: str, directory: Path) -> LoadedSkill | None:
