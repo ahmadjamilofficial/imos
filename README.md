@@ -5,7 +5,7 @@
 
 Stop losing context across ChatGPT, Claude, Cursor, browsers, and automation workflows. IMOS provides a visible coordination layer with shared memory, routing, permissions, auditability, and execution control across your entire workflow stack.
 
-Run `imos` for the CLI operator, open the dashboard at http://127.0.0.1:7070, and see [IMOS_README.md](IMOS_README.md) for architecture, adapters, MCP, and setup.
+Run `imos` for the CLI operator, open the dashboard at http://127.0.0.1:7070, and see [IMOS_README.md](IMOS_README.md) for architecture, adapters, MCP, and setup. Read [the agentic runtime guide](docs/agentic-runtime.md) for the dynamic tool loop, supported model providers, and approval boundaries.
 
 ## Setup
 
