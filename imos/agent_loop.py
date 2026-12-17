@@ -690,7 +690,8 @@ class AgentLoop:
                 "installed_on_path": bool(shutil.which(command)),
                 "workspace": workspace,
                 "approval_required_for_each_delegated_task": True,
-                "available_next_turn": True,
+                "available_next_turn": bool(shutil.which(command)),
+                "next_step": None if shutil.which(command) else f"Install {command} and authenticate it, then restart IMOS before delegating tasks.",
             },
         )
 
@@ -797,7 +798,7 @@ class AgentLoop:
                 output={
                     "connection": saved,
                     "credential_configured": credential_ready,
-                    "next_step": None if credential_ready else f"Set environment variable {env_name} and test the connection before using it.",
+                    "next_step": None if credential_ready else f"Set environment variable {env_name}, restart IMOS, and test the connection before using it.",
                     "available_next_turn": True,
                     "default_set": bool(requested_default and credential_ready),
                 },
