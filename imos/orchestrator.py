@@ -65,7 +65,7 @@ class IMOSOrchestrator:
                 approved = bool(approval)
             if not approved:
                 raise PermissionError("High-risk IMOS task requires explicit user confirmation.")
-            context["confirm"] = True
+            context["_prompt_confirmed"] = True
 
         from imos.agent_loop import AgentLoop
 
