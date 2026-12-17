@@ -15,7 +15,7 @@
 
 ## External CLI agents
 
-`CliAgentAdapter` runs a configured executable using `asyncio.create_subprocess_exec`, not a shell. It applies a timeout, captures output, and returns the actual process exit code. Profiles are added with `imos agents add`. They require approval unless explicitly trusted.
+`CliAgentAdapter` runs a configured executable using `asyncio.create_subprocess_exec`, not a shell. It applies a timeout, captures output, and returns the actual process exit code. Profiles are added with `imos agents add`. They require approval unless explicitly trusted. Environment secrets are not inherited wholesale; map only the required variables with repeated `--env CHILD_NAME=EXISTING_ENV_VAR` options.
 
 ## Delegation principles
 
