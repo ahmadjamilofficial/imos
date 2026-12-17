@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -67,6 +68,7 @@ class IMOSSessionRuntime:
         parent_task_id = str(merged_context.get("parent_task_id") or "") or None
         self.tasks.create(task_id, session_id, prompt, parent_task_id=parent_task_id)
         merged_context["task_id"] = task_id
+        merged_context["_cancel_requested"] = lambda: self.tasks.is_cancel_requested(task_id)
         merged_context["session_id"] = session_id
         merged_context.setdefault("session_name", session_name)
         merged_context["session_history"] = self.sessions.history(session_id, limit=30)
@@ -88,10 +90,12 @@ class IMOSSessionRuntime:
         try:
             result = await self.orchestrator.run(prompt, context=merged_context)
             self.sessions.append_message(session_id, "assistant", result.final_response)
-            final_status = "idle" if result.metadata.get("completed", True) else "incomplete"
+            cancelled = self.tasks.is_cancel_requested(task_id) or bool(result.metadata.get("cancelled"))
+            final_status = "cancelled" if cancelled else ("idle" if result.metadata.get("completed", True) else "incomplete")
             self.sessions.set_status(session_id, final_status)
             self._record_delegate_sessions(session_id, prompt, result)
-            self.tasks.update(task_id, status="completed" if final_status == "idle" else "incomplete", result={
+            task_status = "cancelled" if final_status == "cancelled" else ("completed" if final_status == "idle" else "incomplete")
+            self.tasks.update(task_id, status=task_status, result={
                 "completed": bool(result.metadata.get("completed", True)),
                 "steps": result.metadata.get("steps"),
                 "adapters_used": result.adapters_used,
@@ -100,6 +104,10 @@ class IMOSSessionRuntime:
             result.metadata["task_id"] = task_id
             result.metadata["session"] = self.sessions.status(session_id)
             return result
+        except asyncio.CancelledError:
+            self.tasks.update(task_id, status="cancelled", error="Execution cancelled by the caller.")
+            self.sessions.set_status(session_id, "incomplete")
+            raise
         except Exception as exc:
             try:
                 self.sessions.append_message(session_id, "assistant", f"Execution stopped with an error: {exc}")
