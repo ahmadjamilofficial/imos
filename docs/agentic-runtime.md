@@ -78,7 +78,7 @@ The MCP tool surface is intentionally narrower than the local agent loop. It doe
 The default `imos` command, the `connect` and `connectai` console aliases, and `python connect.py` now launch the same `IMOSSessionRuntime` and `IMOSOrchestrator` path. The previous monolithic assistant remains in the source tree for reference but is not used by the standard launchers.
 
 
-## MCP client connections
+The model can also configure model profiles and MCP server entries conversationally using `imos_manage_model_connection` and `imos_manage_mcp_server`. Listing is read-only; add/use/remove operations require explicit user approval. Model credentials are referenced by environment-variable name only, and new profiles become available on the next agent turn. MCP stdio commands are started only after a user-approved server configuration is saved.\n\n## MCP client connections
 
 In addition to exposing IMOS as an MCP server, IMOS can act as an MCP client. The client supports stdio and Streamable HTTP transports, discovers server tools/resources/prompts, passes discovered tool schemas to the model, validates arguments using JSON Schema, invokes tools, and returns actual MCP results to the agent. Manage connections with `imos mcp add/list/test/tools/remove`. See [MCP integration](mcp-integration.md) for setup and security details. Connections currently live for an agent turn; pooled sessions and reconnect/backoff remain future work.
 
