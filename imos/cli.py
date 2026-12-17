@@ -676,9 +676,53 @@ def audit(limit: int) -> None:
     click.echo(json.dumps(_runtime_audit_logger().tail(limit), indent=2))
 
 
-@cli.command()
-@click.option("--limit", default=20, type=int, help="Memory items to show")
-def memory(limit: int) -> None:
+@cli.group("memory", invoke_without_command=True)
+@click.option("--limit", default=20, type=int, help="Recent conversation history items to show")
+@click.pass_context
+def memory_group(ctx: click.Context, limit: int) -> None:
+    """Inspect and manage user-approved persistent memories."""
+    if ctx.invoked_subcommand is None:
+        click.echo(json.dumps(IMOSContextManager().recent_history(limit), indent=2))
+
+
+@memory_group.command("list")
+def memory_list() -> None:
+    click.echo(json.dumps(IMOSContextManager().list_memories(), indent=2))
+
+
+@memory_group.command("get")
+@click.argument("key")
+def memory_get(key: str) -> None:
+    value = IMOSContextManager().get_memory(key)
+    if value is None:
+        raise click.ClickException(f"Memory not found: {key}")
+    click.echo(json.dumps({"key": key, **value}, indent=2))
+
+
+@memory_group.command("set")
+@click.argument("key")
+@click.argument("value")
+def memory_set(key: str, value: str) -> None:
+    try:
+        result = IMOSContextManager().set_memory(key, value)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(result, indent=2))
+
+
+@memory_group.command("delete")
+@click.argument("key")
+def memory_delete(key: str) -> None:
+    if not click.confirm(f"Delete saved memory '{key}'?", default=False):
+        raise click.ClickException("No memory was deleted.")
+    if not IMOSContextManager().delete_memory(key):
+        raise click.ClickException(f"Memory not found: {key}")
+    click.echo(f"Deleted memory: {key}")
+
+
+@memory_group.command("history")
+@click.option("--limit", default=20, type=click.IntRange(1, 200))
+def memory_history(limit: int) -> None:
     click.echo(json.dumps(IMOSContextManager().recent_history(limit), indent=2))
 
 
