@@ -45,7 +45,11 @@ class IMOSOrchestrator:
     async def run(self, user_prompt: str, context: dict | None = None) -> OrchestratorResult:
         started = time.perf_counter()
         context = context or {}
-        self.audit.append("imos_prompt", user_prompt, {"context": context})
+        persisted_context = {
+            key: value for key, value in context.items()
+            if not key.startswith("_") and not callable(value)
+        }
+        self.audit.append("imos_prompt", user_prompt, {"context": persisted_context})
         if self._is_high_risk(user_prompt) and not context.get("confirm"):
             raise PermissionError("High-risk IMOS task requires context['confirm']=True")
 
@@ -63,12 +67,12 @@ class IMOSOrchestrator:
                     "completed": agent_result.metadata.get("completed", False),
                 },
             )
-            self.context_manager.add_entry(user_prompt, [asdict(result) for result in agent_result.subtask_results], context)
+            self.context_manager.add_entry(user_prompt, [asdict(result) for result in agent_result.subtask_results], persisted_context)
             if self.settings.get("auto_notify"):
                 await self._fan_out_notifications(agent_result.final_response)
             return agent_result
 
-        routed_groups = await self.router.decompose(user_prompt, context=context)
+        routed_groups = await self.router.decompose(user_prompt, context=persisted_context)
         ordered_tasks = [task for group in routed_groups for task in group.subtasks]
         results: list[IMOSResult] = []
         completed: dict[str, IMOSResult] = {}
@@ -94,7 +98,7 @@ class IMOSOrchestrator:
 
         final_response = await self.synthesizer.synthesize_results(results)
         self.audit.append("imos_result", final_response, {"adapters": sorted({item.adapter_name for item in results})})
-        self.context_manager.add_entry(user_prompt, [asdict(result) for result in results], context)
+        self.context_manager.add_entry(user_prompt, [asdict(result) for result in results], persisted_context)
         if self.settings.get("auto_notify"):
             await self._fan_out_notifications(final_response)
         return OrchestratorResult(
