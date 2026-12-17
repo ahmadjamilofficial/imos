@@ -64,7 +64,11 @@ class GatewayServer:
         if headers is None:
             headers = getattr(websocket, "request_headers", {})
         try:
-            return dict(headers)
+            normalized = {str(key).lower(): str(value) for key, value in headers.items()}
+            return {
+                "Authorization": normalized.get("authorization", ""),
+                "Cookie": normalized.get("cookie", ""),
+            }
         except Exception:
             return {}
 
