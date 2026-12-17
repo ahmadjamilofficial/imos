@@ -19,7 +19,7 @@ The dynamic agent loop is enabled for the currently implemented tool-call paths:
 - Anthropic
 - OpenAI-compatible adapters: DeepSeek, OpenRouter, Mistral, xAI Grok, and LM Studio
 
-Other model adapters remain on the legacy router path until their provider-specific tool-call response formats are implemented. A provider being able to return text does not automatically mean it can run the agentic tool loop.
+Other model adapters are not silently routed through the fixed-plan planner. IMOS returns a clear unsupported-provider result unless a caller explicitly opts into the legacy planner with `context["allow_legacy_router"] = True`. A provider being able to return text does not automatically mean it can run the agentic tool loop.
 
 ## Approval boundaries
 
