@@ -200,6 +200,8 @@ class MCPClientManager:
         definition = self.tools.get(public_name)
         if definition is None:
             raise ValueError(f"Tool was not discovered from MCP server {server_name}: {tool_name}")
+        from jsonschema import validate
+        validate(instance=arguments, schema=definition["input_schema"])
         result = await session.call_tool(tool_name, arguments=arguments)
         content = []
         for item in getattr(result, "content", []) or []:
