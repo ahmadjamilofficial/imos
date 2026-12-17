@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 
 from gateway_runtime.server import GatewayServer
+from gateway_runtime.dashboard import DashboardServer
 
 
 class FakeAuth:
@@ -100,3 +101,24 @@ def test_remote_gateway_supports_legacy_websockets_request_headers():
     asyncio.run(server.handle_socket(socket))
 
     assert socket.closed is None
+
+def test_loopback_dashboard_does_not_require_auth_by_default():
+    runtime = SimpleNamespace(
+        auth=FakeAuth(),
+        config=SimpleNamespace(deployment_mode="local", dashboard_host="127.0.0.1"),
+    )
+    handler = DashboardServer(runtime, host="127.0.0.1").make_handler()
+    instance = object.__new__(handler)
+
+    assert handler._auth_required(instance) is False
+
+
+def test_externally_bound_dashboard_requires_auth():
+    runtime = SimpleNamespace(
+        auth=FakeAuth(),
+        config=SimpleNamespace(deployment_mode="local", dashboard_host="0.0.0.0"),
+    )
+    handler = DashboardServer(runtime, host="0.0.0.0").make_handler()
+    instance = object.__new__(handler)
+
+    assert handler._auth_required(instance) is True
