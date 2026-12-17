@@ -404,13 +404,15 @@ class AgentLoop:
             definition = (self.mcp_manager.tools.get(f"mcp__{server_name}__{capability}") if self.mcp_manager else None)
             annotations = (definition or {}).get("annotations")
             destructive_hint = bool(getattr(annotations, "destructiveHint", False))
+            read_only_hint = bool(getattr(annotations, "readOnlyHint", False))
+            open_world_hint = bool(getattr(annotations, "openWorldHint", False))
             risky_name = any(token in capability.lower() for token in (
                 "delete", "remove", "write", "update", "create", "send", "publish",
                 "purchase", "payment", "transfer", "deploy", "commit", "merge",
             ))
             reason = None
-            if destructive_hint or risky_name:
-                reason = f"MCP tool {server_name}/{capability} may make external or destructive changes"
+            if destructive_hint or open_world_hint or risky_name or not read_only_hint:
+                reason = f"MCP tool {server_name}/{capability} is not explicitly annotated as read-only or may make external changes"
             approved = bool(context.get("confirm"))
             if reason and not approved:
                 approval_callback = context.get("_request_confirmation")
