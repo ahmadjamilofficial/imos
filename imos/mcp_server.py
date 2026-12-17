@@ -29,7 +29,7 @@ DESTRUCTIVE_SHELL = re.compile(
 class IMOSMCPServer:
     def __init__(self) -> None:
         self.registry = AdapterRegistry()
-        self.orchestrator = IMOSOrchestrator(self.registry)
+        self.orchestrator: IMOSOrchestrator | None = None
         self.app = FastAPI(title="IMOS MCP Server")
         self._initialized = False
         self._wire_routes()
@@ -71,6 +71,7 @@ class IMOSMCPServer:
     async def initialize(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         if not self._initialized:
             await self.registry.auto_discover()
+            self.orchestrator = IMOSOrchestrator(self.registry)
             self._initialized = True
         params = payload or {}
         requested = str(params.get("protocolVersion", "")).strip()
@@ -115,11 +116,17 @@ class IMOSMCPServer:
             rendered = json.dumps(value, ensure_ascii=False, indent=2, default=str)
         return {"content": [{"type": "text", "text": rendered}], "isError": is_error}
 
+    async def _ensure_initialized(self) -> None:
+        if not self._initialized:
+            await self.initialize()
+
     async def tools_call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        await self._ensure_initialized()
         arguments = dict(arguments or {})
         if name == "imos_run":
             context = dict(arguments.get("context") or {})
             context.pop("confirm", None)
+            assert self.orchestrator is not None
             result = await self.orchestrator.run(arguments["prompt"], context=context)
             return self._tool_result(result.final_response, is_error=not result.metadata.get("completed", True))
 
@@ -193,12 +200,14 @@ class IMOSMCPServer:
         }
 
     async def resources_read(self, uri: str) -> dict[str, Any]:
+        await self._ensure_initialized()
         if uri == "imos://adapters":
             payload = [
                 {"name": item.name, "type": item.adapter_type, "status": item.status}
                 for item in self.registry.get_all()
             ]
         elif uri == "imos://history":
+            assert self.orchestrator is not None
             payload = self.orchestrator.context_manager.recent_history()
         else:
             raise KeyError(f"Unknown resource: {uri}")
