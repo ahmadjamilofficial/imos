@@ -59,10 +59,8 @@ class WindowsSmokeModel:
                 metadata={
                     "tool_calls": [{
                         "id": "windows-smoke-call",
-                        "function": {
-                            "name": "imos_run_shell",
-                            "arguments": json.dumps({"command": "echo IMOS_AGENT_LOOP_WINDOWS"}),
-                        },
+                        "name": "imos_run_shell",
+                        "arguments": json.dumps({"command": "echo IMOS_AGENT_LOOP_WINDOWS"}),
                     }]
                 },
             )
