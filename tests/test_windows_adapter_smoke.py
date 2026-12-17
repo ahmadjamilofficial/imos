@@ -26,13 +26,16 @@ def test_windows_os_adapter_can_inspect_processes_and_run_a_safe_command() -> No
 
 
 class WindowsSmokeRegistry:
-    def __init__(self, adapter, model):
+    def __init__(self, adapter, model, browser=None):
         self.adapter = adapter
         self.model = model
+        self.browser = browser
 
     def get(self, name: str):
         if name == "local_os":
             return self.adapter
+        if name == "local_browser":
+            return self.browser
         return None
 
     def get_by_type(self, adapter_type: str):
@@ -82,30 +85,64 @@ def test_agentic_loop_executes_a_real_safe_windows_tool_call() -> None:
 
 
 
+class WindowsBrowserSmokeModel:
+    name = "windows-browser-smoke-model"
+    provider_name = "openai"
+
+    def __init__(self):
+        self.calls = 0
+
+    async def send(self, task):
+        self.calls += 1
+        if self.calls == 1:
+            return IMOSResult(
+                task_id=task.task_id,
+                adapter_name=self.name,
+                success=True,
+                metadata={"tool_calls": [{
+                    "id": "browser-navigate",
+                    "name": "imos_browser_navigate",
+                    "arguments": json.dumps({
+                        "url": "data:text/html,<html><head><title>IMOS_BROWSER_SMOKE</title></head>"
+                               "<body>Browser adapter is operational.</body></html>"
+                    }),
+                }]},
+            )
+        if self.calls == 2:
+            return IMOSResult(
+                task_id=task.task_id,
+                adapter_name=self.name,
+                success=True,
+                metadata={"tool_calls": [{
+                    "id": "browser-extract",
+                    "name": "imos_browser_extract_text",
+                    "arguments": "{}",
+                }]},
+            )
+        return IMOSResult(task_id=task.task_id, adapter_name=self.name, success=True, output="Browser agent loop verified.")
+
+
 @pytest.mark.skipif(platform.system() != "Windows", reason="Windows-specific browser smoke test")
-def test_windows_browser_adapter_launches_and_observes_a_page(tmp_path) -> None:
-    adapter = BrowserAdapter(
+def test_windows_agentic_loop_uses_browser_adapter(tmp_path) -> None:
+    browser = BrowserAdapter(
         name="local_browser",
         config={
             "HEADLESS": "true",
             "session_storage": str(tmp_path / "browser_state.json"),
         },
     )
+    os_adapter = OsControlAdapter(name="local_os")
+    model = WindowsBrowserSmokeModel()
+    loop = AgentLoop(WindowsSmokeRegistry(os_adapter, model, browser=browser), model)
 
-    async def run_browser():
-        await adapter.connect()
+    async def run_browser_agent():
         try:
-            await adapter.navigate(
-                "data:text/html,<html><head><title>IMOS_BROWSER_SMOKE</title></head>"
-                "<body>Browser adapter is operational.</body></html>"
-            )
-            text = await adapter.extract_text()
-            screenshot_path = tmp_path / "browser.png"
-            await adapter.screenshot(str(screenshot_path))
-            return text, screenshot_path
+            return await loop.run("Open the local smoke page and read its text.")
         finally:
-            await adapter.disconnect()
+            await browser.disconnect()
 
-    page_text, screenshot_path = asyncio.run(run_browser())
-    assert "Browser adapter is operational." in page_text
-    assert screenshot_path.is_file()
+    result = asyncio.run(run_browser_agent())
+    assert result.metadata["completed"] is True
+    assert len(result.subtask_results) == 2
+    assert result.subtask_results[0].output["title"] == "IMOS_BROWSER_SMOKE"
+    assert "Browser adapter is operational." in result.subtask_results[1].output
