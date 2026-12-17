@@ -54,3 +54,8 @@ The MCP tool surface is intentionally narrower than the local agent loop. It doe
 ## Canonical entrypoints
 
 The default `imos` command, the `connect` and `connectai` console aliases, and `python connect.py` now launch the same `IMOSSessionRuntime` and `IMOSOrchestrator` path. The previous monolithic assistant is retained only as the explicit `connect-legacy` compatibility command; it is not the default runtime.
+
+
+## Specialist delegation
+
+When a second model adapter is configured, the primary agent may delegate a focused analysis or review to that model. Delegates are analysis-only: they receive a bounded task and cannot call local tools, modify files, or claim to have executed actions. Their findings return to the primary agent, and the session runtime records a child session only for actual delegated model work—not for ordinary shell, file, or browser tool calls.
