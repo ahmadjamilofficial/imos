@@ -30,5 +30,7 @@ jobs:
         run: python -m compileall -q imos gateway_runtime core
       - name: Verify CLI entrypoint
         run: python -m imos.cli --help
+      - name: Build distributable wheel
+        run: python -m pip wheel . --no-deps --wheel-dir dist
       - name: Run gateway runtime tests
         run: python -m pytest -q test_gateway_runtime.py tests/test_imos_safety.py tests/test_agent_loop.py tests/test_mcp_server.py tests/test_cli_runtime.py tests/test_session_runtime.py tests/test_context_privacy.py
