@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict
@@ -1133,7 +1134,20 @@ class DashboardServer:
 
         class Handler(BaseHTTPRequestHandler):
             def _auth_required(self) -> bool:
-                return runtime.auth.requires_auth(runtime.config.deployment_mode)
+                host = str(self.server.server_address[0] if getattr(self, "server", None) else "").strip().lower()
+                if not host:
+                    host = str(getattr(self, "server_host", "") or "").strip().lower()
+                if not host:
+                    host = str(runtime.config.dashboard_host or "127.0.0.1").strip().lower()
+                if host in {"localhost", "localhost."}:
+                    loopback = True
+                else:
+                    try:
+                        loopback = ipaddress.ip_address(host.strip("[]")).is_loopback
+                    except ValueError:
+                        # Non-local hostnames are treated as externally reachable.
+                        loopback = False
+                return runtime.auth.requires_auth(runtime.config.deployment_mode) or not loopback
 
             def _request_authenticated(self) -> bool:
                 return runtime.auth.request_authenticated(self.headers)
