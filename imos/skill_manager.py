@@ -273,7 +273,10 @@ class SkillManager:
         trusted = self._trust()
         rows = []
         for name, record in sorted(registry["skills"].items()):
-            target = self._target(name)
-            digest_matches = target.is_dir() and trusted.get(name) == directory_digest(target)
+            try:
+                target = self._target(name)
+                digest_matches = target.is_dir() and trusted.get(name) == directory_digest(target)
+            except (OSError, ValueError):
+                digest_matches = False
             rows.append({**record, "trusted": bool(digest_matches)})
         return rows
