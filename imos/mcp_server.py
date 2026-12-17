@@ -168,32 +168,16 @@ class IMOSMCPServer:
             }, is_error=process.returncode != 0)
 
         if name == "imos_git_commit":
-            return self._tool_result("Git commits are disabled through this MCP endpoint because they require explicit user review of staged changes.", True)
-            if False:  # pragma: no cover - retained only to keep the following block unreachable
-                return self._tool_result("No commit was created.", True)
-            message = str(arguments.get("message") or "imos commit").replace("\n", " ").strip()
-            process = await asyncio.create_subprocess_exec(
-                "git", "commit", "-m", message,
-                cwd=str(Path.cwd()),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+            return self._tool_result(
+                "Git commits are disabled through this MCP endpoint because they require explicit user review of staged changes.",
+                True,
             )
-            stdout, stderr = await process.communicate()
-            return self._tool_result({
-                "stdout": stdout.decode(errors="replace"),
-                "stderr": stderr.decode(errors="replace"),
-                "returncode": process.returncode,
-            }, is_error=process.returncode != 0)
 
         if name == "imos_send_message":
-            return self._tool_result("External messaging is disabled through this MCP endpoint; use an interactive IMOS workflow to review and approve the recipient and message.", True)
-            if False:  # pragma: no cover - retained only to keep the following block unreachable
-                return self._tool_result("Nothing was sent.", True)
-            adapters = self.registry.get_by_type("messaging")
-            if not adapters:
-                return self._tool_result("No messaging adapters are configured.", True)
-            result = await adapters[0].send_message(arguments["message"], channel=arguments.get("channel"))
-            return self._tool_result(result)
+            return self._tool_result(
+                "External messaging is disabled through this MCP endpoint; use an interactive IMOS workflow to review and approve the recipient and message.",
+                True,
+            )
 
         if name == "imos_search_web":
             from tools.research import search_and_read
