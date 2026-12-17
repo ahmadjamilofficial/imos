@@ -347,3 +347,13 @@ def test_agent_loop_executes_discovered_mcp_tool() -> None:
     assert result.success is True
     assert manager.called == [("workspace", "list_items", {})]
     assert result.metadata["mcp_server"] == "workspace"
+
+
+def test_agent_loop_stops_before_model_call_when_cancel_requested() -> None:
+    adapter = FakeOSAdapter()
+    model = FakeModel("imos_echo", {"value": "must not run"})
+    loop = AgentLoop(FakeRegistry(adapter), model)
+    result = asyncio.run(loop.run("Stop this task.", context={"_cancel_requested": lambda: True}))
+    assert result.metadata["cancelled"] is True
+    assert result.metadata["completed"] is False
+    assert model.calls == 0
