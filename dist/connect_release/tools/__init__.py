@@ -1,2 +1,0 @@
-"""Tool package for NEXUS."""
-
