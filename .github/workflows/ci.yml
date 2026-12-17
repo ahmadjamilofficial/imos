@@ -85,5 +85,9 @@ jobs:
         run: python -m pytest tests/test_workflow_engine_security.py -q
       - name: Verify image, vision, and realtime speech backends
         run: python -m pytest tests/test_media_backend.py -q
+      - name: Verify skill installation, trust, and runtime dispatch
+        run: |
+          imos skill --help
+          python -m pytest tests/test_skill_management.py -q
       - name: Run the complete repository test suite
         run: python -m pytest -q
