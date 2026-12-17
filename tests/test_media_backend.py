@@ -99,7 +99,7 @@ class FakeConnection:
         async def events():
             yield SimpleNamespace(
                 type="response.output_audio.delta",
-                delta=base64.b64encode(b"\\x00\\x00" * 8).decode(),
+                delta=base64.b64encode(b"\x00\x00" * 8).decode(),
             )
             yield SimpleNamespace(type="response.output_audio_transcript.delta", delta="Hello.")
             if self.include_done:
