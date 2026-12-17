@@ -213,7 +213,15 @@ class AgentLoop:
                     )
                     details.append(f"{key}={value[:120]}")
         elif isinstance(output, str):
-            details.append(f"output_chars={len(output)}")
+            if result.success:
+                details.append(f"output_chars={len(output)}")
+            else:
+                cleaned = re.sub(
+                    r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*[^\s,;]+",
+                    r"\1=[REDACTED]",
+                    output,
+                )
+                details.append(cleaned[:160])
         suffix = f" ({'; '.join(details)})" if details else ""
         return f"[IMOS action] {capability} {status}{suffix}"
 
