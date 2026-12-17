@@ -31,3 +31,34 @@ def test_add_local_provider_does_not_require_api_key(monkeypatch) -> None:
     result = add_model_connection("ollama_local", "ollama", "qwen2.5", "http://localhost:11434/v1")
     assert result["model"] == "qwen2.5"
     assert saved["provider"] == "openai_compatible"
+
+def test_model_manager_persists_secret_only_in_keyring(monkeypatch, tmp_path) -> None:
+    import json
+    import sys
+    from types import SimpleNamespace
+    from core import model_manager
+
+    stored = {}
+    fake_keyring = SimpleNamespace(
+        set_password=lambda service, username, password: stored.update({(service, username): password}),
+        get_password=lambda service, username: stored.get((service, username)),
+    )
+    monkeypatch.setitem(sys.modules, "keyring", fake_keyring)
+    monkeypatch.setattr(model_manager, "CONFIG_PATH", tmp_path / "providers.json")
+    monkeypatch.setattr(model_manager, "_ensure_dir", lambda: None)
+
+    model_manager.save_providers([{
+        "id": "primary",
+        "name": "Primary",
+        "type": "openai",
+        "model": "gpt-4o",
+        "api_key": "secret-do-not-write",
+        "enabled": True,
+        "is_default": True,
+    }])
+
+    persisted = json.loads((tmp_path / "providers.json").read_text(encoding="utf-8"))
+    assert "secret-do-not-write" not in repr(persisted)
+    assert persisted[0]["api_key"] == ""
+    loaded = model_manager.load_providers()
+    assert loaded[0]["api_key"] == "secret-do-not-write"
