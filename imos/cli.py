@@ -560,6 +560,17 @@ def tasks_show(task_id: str) -> None:
     asyncio.run(_show())
 
 
+@tasks_group.command("cancel")
+@click.argument("task_id")
+def tasks_cancel(task_id: str) -> None:
+    from imos.config import IMOS_HOME
+    from imos.task_store import TaskJournal
+    journal = TaskJournal(IMOS_HOME / "tasks.sqlite3")
+    if not journal.request_cancel(task_id):
+        raise click.ClickException("Task is not running or does not exist.")
+    click.echo(f"Cancellation requested for task {task_id}. The active agent will stop at its next safe checkpoint.")
+
+
 @tasks_group.command("resume")
 @click.argument("task_id")
 def tasks_resume(task_id: str) -> None:
