@@ -49,9 +49,9 @@ This file tracks what is real, what is partial, and what is missing so progress 
 - Real X/Twitter search integration
 - Hosted node management
 - Native mobile apps
-- Full ClawHub-style skill registry and installation flow
-- Lobster-style workflow engine
-- Rich webhook trigger framework
+- Hosted skill registry index and installation/update flow
+- Full graph-based workflow engine with conditional branches
+- Authenticated HTTP webhook trigger framework
 - Production auth, multi-user access control, secrets management, and deployment packaging
 - Sandboxed host/node execution model
 - Update channels and release management
@@ -78,10 +78,11 @@ This file tracks what is real, what is partial, and what is missing so progress 
   - Telegram
   - Discord webhooks
   - Slack webhooks
+  - Slack bidirectional bot mode
+  - WhatsApp via Twilio
 - Next work:
-  - WhatsApp
-  - Slack bot mode
   - Discord inbound bot mode
+  - Teams / Signal / Matrix
   
 ### 4. Nodes
 - Status: partial
