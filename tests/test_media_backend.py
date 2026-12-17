@@ -162,3 +162,34 @@ def test_media_backend_requires_an_api_key(tmp_path: Path):
 
     with pytest.raises(RuntimeError, match="empty credential"):
         backend.generate_image("A test")
+
+
+def test_gateway_runtime_dispatches_media_tools_when_media_policy_is_allowed(tmp_path: Path, monkeypatch):
+    import json
+
+    from gateway_runtime.config import load_gateway_config
+    from gateway_runtime.runtime import AgentRuntime
+
+    class NoopAI:
+        def chat(self, *args, **kwargs):
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+    workspace = tmp_path / "workspace"
+    config_path = tmp_path / "openclaw.json"
+    config_path.write_text(
+        json.dumps({"workspace": {"root": str(workspace)}, "tools": {"allow": ["group:media"]}}),
+        encoding="utf-8",
+    )
+    runtime = AgentRuntime(load_gateway_config(config_path), ai_model=NoopAI())
+    session_id = runtime.ensure_default_session()
+    monkeypatch.setattr(runtime.media, "generate_image", lambda prompt, size: {"path": "image.png"})
+    monkeypatch.setattr(runtime.media, "analyze_image", lambda path, prompt: {"analysis": "test"})
+    monkeypatch.setattr(runtime.media, "text_to_speech", lambda text, voice: {"path": "speech.wav"})
+
+    image = runtime.execute_tool(session_id, "image_generate", {"prompt": "test"})
+    vision = runtime.execute_tool(session_id, "image_analyze", {"path": "image.png"})
+    speech = runtime.execute_tool(session_id, "tts", {"text": "hello"})
+
+    assert image.ok is True and image.output == {"path": "image.png"}
+    assert vision.ok is True and vision.output == {"analysis": "test"}
+    assert speech.ok is True and speech.output == {"path": "speech.wav"}
