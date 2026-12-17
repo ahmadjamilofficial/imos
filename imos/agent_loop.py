@@ -199,6 +199,32 @@ class AgentLoop:
         except OSError:
             return None
 
+    def _safe_tool_summary(self, capability: str, result: IMOSResult) -> str:
+        status = "succeeded" if result.success else "failed"
+        details: list[str] = []
+        output = result.output if result.success else result.error
+        if isinstance(output, dict):
+            for key in ("path", "url", "title", "returncode", "status", "pid", "port", "exists", "count"):
+                if key in output and output[key] not in (None, ""):
+                    details.append(f"{key}={output[key]}")
+        elif isinstance(output, str):
+            cleaned = re.sub(
+                r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*[^\s,;]+",
+                r"\1=[REDACTED]",
+                output,
+            )
+            details.append(cleaned[:160])
+        suffix = f" ({'; '.join(details)})" if details else ""
+        return f"[IMOS action] {capability} {status}{suffix}"
+
+    async def _notify_tool_result(self, context: dict[str, Any], capability: str, result: IMOSResult) -> None:
+        callback = context.get("_on_tool_result")
+        if not callable(callback):
+            return
+        value = callback(self._safe_tool_summary(capability, result))
+        if inspect.isawaitable(value):
+            await value
+
     def _tool_calls(self, metadata: dict[str, Any]) -> list[dict[str, Any]]:
         calls = metadata.get("tool_calls")
         if isinstance(calls, list) and calls:
@@ -455,6 +481,7 @@ class AgentLoop:
                         error=str(exc),
                     )
                 results.append(result)
+                await self._notify_tool_result(context, capability, result)
                 payload = {
                     "ok": result.success,
                     "output": result.output if result.success else None,
