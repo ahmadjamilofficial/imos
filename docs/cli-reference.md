@@ -7,8 +7,8 @@ Run `imos --help` or `imos COMMAND --help` for the live command list.
 | `imos init` | First-run setup |
 | `imos chat` | Interactive conversation |
 | `imos run PROMPT` | Execute a natural-language task |
-| `imos model add/list/test/use/remove` | Model profile management |
-| `imos mcp add/list/test/tools/remove` | MCP client configuration |
+| `imos model add/list/test/use/remove` | Model profile management; the agent can also manage profiles conversationally with approval |
+| `imos mcp add/list/test/tools/remove` | MCP client configuration; the agent can also manage servers conversationally with approval |
 | `imos agents add/list/test/remove` | External agent CLI profiles |
 | `imos browser attach/tabs/detach` | Authorized Chromium CDP attachment |
 | `imos tasks list/show/resume/cancel` | Persistent task journal |
