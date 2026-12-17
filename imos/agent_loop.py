@@ -33,6 +33,7 @@ class AgentLoop:
         "kill_process",
         "delete_path",
         "delete_unwanted_files",
+        "move_file",
         "registry_write",
         "registry_delete",
         "set_env",
@@ -272,9 +273,20 @@ class AgentLoop:
         if name in self.SENSITIVE_READ_TOOLS:
             return f"{name} may expose private system information"
         if name == "read_file":
-            path_parts = [part.lower() for part in Path(str(arguments.get("path", ""))).parts]
+            raw_path = Path(str(arguments.get("path", ""))).expanduser()
+            try:
+                raw_path = raw_path.resolve()
+            except OSError:
+                pass
+            path_parts = [part.lower() for part in raw_path.parts]
             sensitive_names = {".env", ".ssh", ".aws", ".azure", "credentials", "secrets", "id_rsa", "id_ed25519"}
-            if any(part in sensitive_names or any(token in part for token in ("password", "secret", "token", "private_key")) for part in path_parts):
+            if any(
+                part in sensitive_names
+                or part.startswith(".env.")
+                or part.endswith((".pem", ".p12", ".pfx", ".key"))
+                or any(token in part for token in ("password", "secret", "token", "credential", "private_key"))
+                for part in path_parts
+            ):
                 return "the file path appears to contain credentials or other sensitive information"
         if name in {"submit", "upload_file", "replay_actions"}:
             return f"{name} can submit information or make changes on a website"
