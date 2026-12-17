@@ -157,7 +157,7 @@ class AgentLoop:
             return any(token in model for token in ("scout", "vision"))
         return any(token in model for token in ("vision", "pixtral", "qwen-vl"))
 
-    def _screenshot_data(self, result: IMOSResult, capability: str, task: IMOSTask) -> str | None:
+    def _screenshot_data(self, result: IMOSResult, capability: str, task: IMOSTask) -> tuple[str, str] | None:
         if capability != "screenshot" or not result.success or not self._supports_vision(task):
             return None
         path = result.output.get("path") if isinstance(result.output, dict) else None
@@ -167,7 +167,8 @@ class AgentLoop:
             image_path = Path(str(path)).expanduser()
             if not image_path.is_file() or image_path.stat().st_size > 8 * 1024 * 1024:
                 return None
-            return base64.b64encode(image_path.read_bytes()).decode("ascii")
+            media_type = "image/jpeg" if image_path.suffix.lower() in {".jpg", ".jpeg"} else "image/png"
+            return base64.b64encode(image_path.read_bytes()).decode("ascii"), media_type
         except OSError:
             return None
 
@@ -404,17 +405,18 @@ class AgentLoop:
                     })
                 screenshot = self._screenshot_data(result, capability, task)
                 if screenshot:
+                    screenshot_data, screenshot_type = screenshot
                     if anthropic:
                         tool_results.append({
                             "type": "image",
-                            "source": {"type": "base64", "media_type": "image/png", "data": screenshot},
+                            "source": {"type": "base64", "media_type": screenshot_type, "data": screenshot_data},
                         })
                     else:
                         messages.append({
                             "role": "user",
                             "content": [
                                 {"type": "text", "text": "Here is the current screen after the previous action."},
-                                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{screenshot}"}},
+                                {"type": "image_url", "image_url": {"url": f"data:{screenshot_type};base64,{screenshot_data}"}},
                             ],
                         })
             if anthropic and tool_results:
