@@ -80,11 +80,14 @@ class StartupManager:
             log_path.parent.mkdir(parents=True, exist_ok=True)
             script = f"#!/bin/sh\nset -e\ncd {shlex.quote(working_dir)}\nnohup {command_line} >> {shlex.quote(str(log_path))} 2>&1 &\n"
             if url:
+                opener = "open" if self.macos else "xdg-open"
                 script += (
-                    f"i=0\nwhile [ \"$i\" -lt {wait_seconds} ]; do\n"
-                    f"  if curl -fsS --max-time 2 {shlex.quote(url)} >/dev/null 2>&1; then break; fi\n"
-                    "  sleep 1\n  i=$((i+1))\ndone\n"
-                    f"if command -v xdg-open >/dev/null 2>&1; then xdg-open {shlex.quote(url)} >/dev/null 2>&1 & fi\n"
+                    "if command -v curl >/dev/null 2>&1; then\n"
+                    f"  i=0\n  while [ \"$i\" -lt {wait_seconds} ]; do\n"
+                    f"    if curl -fsS --max-time 2 {shlex.quote(url)} >/dev/null 2>&1; then break; fi\n"
+                    "    sleep 1\n    i=$((i+1))\n  done\n"
+                    "else\n  sleep 3\nfi\n"
+                    f"if command -v {opener} >/dev/null 2>&1; then {opener} {shlex.quote(url)} >/dev/null 2>&1 & fi\n"
                 )
             paths["script"].write_text(script, encoding="utf-8")
             paths["script"].chmod(0o700)
