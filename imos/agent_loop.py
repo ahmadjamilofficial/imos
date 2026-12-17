@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import inspect
 import json
 import re
@@ -139,6 +140,36 @@ class AgentLoop:
                     })
                 tool_map[name] = (adapter.name, capability)
         return schemas, tool_map
+
+    def _supports_vision(self, task: IMOSTask) -> bool:
+        provider = str(getattr(self.model_adapter, "provider_name", "")).lower()
+        try:
+            model = str(self.model_adapter._selected_model(task)).lower()
+        except Exception:
+            model = str(getattr(self.model_adapter, "default_model", "")).lower()
+        if provider == "anthropic":
+            return True
+        if provider == "openai":
+            return any(token in model for token in ("gpt-4o", "gpt-4-turbo", "gpt-4.1", "vision"))
+        if provider == "openai_compatible":
+            return any(token in model for token in ("gpt-4o", "gpt-4-turbo", "gpt-4.1", "vision", "pixtral", "qwen-vl"))
+        if provider == "groq":
+            return any(token in model for token in ("scout", "vision"))
+        return any(token in model for token in ("vision", "pixtral", "qwen-vl"))
+
+    def _screenshot_data(self, result: IMOSResult, capability: str, task: IMOSTask) -> str | None:
+        if capability != "screenshot" or not result.success or not self._supports_vision(task):
+            return None
+        path = result.output.get("path") if isinstance(result.output, dict) else None
+        if not path:
+            return None
+        try:
+            image_path = Path(str(path)).expanduser()
+            if not image_path.is_file() or image_path.stat().st_size > 8 * 1024 * 1024:
+                return None
+            return base64.b64encode(image_path.read_bytes()).decode("ascii")
+        except OSError:
+            return None
 
     def _tool_calls(self, metadata: dict[str, Any]) -> list[dict[str, Any]]:
         calls = metadata.get("tool_calls")
@@ -371,6 +402,21 @@ class AgentLoop:
                         "tool_call_id": str(call.get("id") or ""),
                         "content": json.dumps(payload, ensure_ascii=False, default=str),
                     })
+                screenshot = self._screenshot_data(result, capability, task)
+                if screenshot:
+                    if anthropic:
+                        tool_results.append({
+                            "type": "image",
+                            "source": {"type": "base64", "media_type": "image/png", "data": screenshot},
+                        })
+                    else:
+                        messages.append({
+                            "role": "user",
+                            "content": [
+                                {"type": "text", "text": "Here is the current screen after the previous action."},
+                                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{screenshot}"}},
+                            ],
+                        })
             if anthropic and tool_results:
                 messages.append({"role": "user", "content": tool_results})
 
