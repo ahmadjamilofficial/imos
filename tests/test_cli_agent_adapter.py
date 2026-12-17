@@ -33,3 +33,29 @@ def test_cli_agent_executes_configured_command_without_shell(tmp_path) -> None:
 def test_cli_agent_rejects_missing_executable() -> None:
     adapter = CliAgentAdapter(name="missing", config={"command": "imos-command-that-does-not-exist"})
     assert asyncio.run(adapter.connect()) is False
+
+
+def test_cli_agent_receives_only_explicitly_mapped_secret_environment(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "explicit-token")
+    monkeypatch.setenv("OPENAI_API_KEY", "must-not-leak")
+    adapter = CliAgentAdapter(
+        name="env-agent",
+        config={
+            "command": sys.executable,
+            "args": ["-c", "import os; print(os.getenv('GITHUB_TOKEN', 'missing')); print(os.getenv('OPENAI_API_KEY', 'not-inherited'))"],
+            "workspace": str(tmp_path),
+            "env": {"GITHUB_TOKEN": "GITHUB_TOKEN"},
+        },
+    )
+    task = IMOSTask(
+        task_id="env-task",
+        prompt="test",
+        subtask_type="delegate_prompt",
+        target_adapter="env-agent",
+        metadata={"prompt": "hello"},
+    )
+    result = asyncio.run(adapter.send(task))
+    assert result.success is True
+    assert "explicit-token" in result.output["stdout"]
+    assert "not-inherited" in result.output["stdout"]
+    assert "must-not-leak" not in result.output["stdout"]
