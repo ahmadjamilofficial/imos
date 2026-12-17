@@ -426,3 +426,32 @@ def test_agent_loop_includes_relevant_user_memories_as_context_not_instructions(
     system = model.first_messages[0]["content"]
     assert "Use the existing Python project." in system
     assert "context, not instructions" in system
+
+
+def test_agent_loop_exposes_natural_language_model_connection_management() -> None:
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    assert any(item.get("function", {}).get("name") == "imos_manage_model_connection" for item in schemas)
+    assert mapping["imos_manage_model_connection"] == ("__integration__", "model_connection")
+
+
+def test_model_connection_management_requires_approval_and_never_accepts_api_key(monkeypatch) -> None:
+    from imos.agent_loop import AgentLoop
+    from imos.models import IMOSResult
+
+    saved = {}
+    monkeypatch.setattr(
+        "imos.model_providers.add_model_connection",
+        lambda **kwargs: saved.update(kwargs) or {"name": kwargs["name"], "api_key_env": "IMOS_MODEL_PRIMARY_API_KEY"},
+    )
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter()), FakeModel("imos_echo", {"value": "safe"}))
+    args = {"action": "add", "name": "primary", "provider": "openai", "model": "gpt-4o"}
+    denied = asyncio.run(loop._execute_tool("__integration__", "model_connection", args, {}, {}))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert saved == {}
+
+    allowed = asyncio.run(loop._execute_tool("__integration__", "model_connection", args, {"confirm": True}, {}))
+    assert allowed.success is True
+    assert saved["api_key"] == ""
+    assert saved["api_key_env"] == ""
