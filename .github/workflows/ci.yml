@@ -59,6 +59,8 @@ jobs:
         run: python -m pytest tests/test_model_provider_setup.py tests/test_mcp_client.py -q
       - name: Verify dynamic MCP resource and prompt tools
         run: python -m pytest tests/test_agent_loop.py tests/test_mcp_client.py -q
+      - name: Verify conversational integration tools
+        run: python -m pytest tests/test_agent_loop.py -q
       - name: Run focused agent, MCP, browser, startup, and recovery tests
         run: python -m pytest tests/test_cli_agent_adapter.py tests/test_context_memory.py tests/test_agent_loop.py tests/test_browser_adapter.py tests/test_mcp_client.py tests/test_startup.py tests/test_task_store.py tests/test_session_runtime.py -q
       - name: Run the complete repository test suite
