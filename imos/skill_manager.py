@@ -26,6 +26,8 @@ SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
 def _read_json(path: Path, default: dict[str, Any]) -> dict[str, Any]:
     try:
+        if path.is_symlink():
+            return default.copy()
         payload = json.loads(path.read_text(encoding="utf-8"))
         return payload if isinstance(payload, dict) else default.copy()
     except (OSError, ValueError, TypeError):
@@ -34,6 +36,8 @@ def _read_json(path: Path, default: dict[str, Any]) -> dict[str, Any]:
 
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise ValueError(f"refusing to write through a symlink: {path}")
     temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
     temporary.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
     try:
