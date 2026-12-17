@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import requests
+from jsonschema import validate as validate_json_schema
 
+from connectai.skills import SkillRegistry
 from gateway_runtime.legacy_compat import AIModel, AdvancedTools, RequestRouter, UserDataStore
 from autonomous_agent import AutonomousAgent, AutonomousToolsWrapper, MemorySystem
 from gateway_runtime.auth import ClerkAuthManager
@@ -52,6 +54,16 @@ class AgentRuntime:
         self.sessions = SessionManager(self.workspace.sessions_dir)
         self.memory = MemoryStore(self.workspace.memory_dir)
         self.catalog = ToolCatalog()
+        self.skill_registry = SkillRegistry(self.workspace.root)
+        self.skill_load_errors = []
+        self.skill_handlers = {}
+        for loaded_skill in self.skill_registry.load_all():
+            try:
+                tool_name = self.catalog.register_skill(loaded_skill)
+                self.skill_handlers[tool_name] = loaded_skill
+            except Exception as exc:
+                self.skill_load_errors.append({"skill": loaded_skill.name, "error": str(exc)})
+        self.skill_load_errors.extend(self.skill_registry.load_errors)
         self.ai = ai_model or AIModel()
         self.router = RequestRouter()
         self.data_store = UserDataStore()
@@ -220,6 +232,13 @@ class AgentRuntime:
                 f"tool blocked by configured policy: {tool_name}",
             )
         try:
+            if tool_name in self.skill_handlers:
+                loaded_skill = self.skill_handlers[tool_name]
+                skill_args = args or {}
+                validate_json_schema(instance=skill_args, schema=loaded_skill.schema)
+                skill_output = loaded_skill.handler(skill_args)
+                skill_ok = not (isinstance(skill_output, dict) and skill_output.get("ok") is False)
+                return ToolExecutionResult(tool_name, skill_ok, skill_output)
             if tool_name == "sessions_list":
                 return ToolExecutionResult(tool_name, True, self.sessions.list())
             if tool_name == "sessions_history":
