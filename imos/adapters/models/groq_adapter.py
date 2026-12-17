@@ -45,13 +45,23 @@ class GroqAdapter(AsyncModelAdapter):
         last_error: Exception | None = None
         for model in self._candidate_models(task):
             try:
+                history = task.context.get("messages")
+                if isinstance(history, list) and history:
+                    messages = [dict(item) for item in history if isinstance(item, dict)]
+                    if self._system_prompt(task) and not any(item.get("role") == "system" for item in messages):
+                        messages.insert(0, {"role": "system", "content": self._system_prompt(task)})
+                else:
+                    messages = [{"role": "system", "content": self._system_prompt(task)}] if self._system_prompt(task) else []
+                    messages.append({"role": "user", "content": task.prompt})
                 payload = {
                     "model": model,
-                    "messages": [{"role": "system", "content": self._system_prompt(task)}] if self._system_prompt(task) else [],
+                    "messages": messages,
                     "temperature": self._temperature(task),
                     "max_tokens": self._max_tokens(task),
                 }
-                payload["messages"].append({"role": "user", "content": task.prompt})
+                tools = self._tools(task)
+                if tools:
+                    payload["tools"] = tools
                 if stream:
                     response = await self._retry(self.client.chat.completions.create, **payload, stream=True)
                     chunks: list[str] = []
@@ -63,14 +73,25 @@ class GroqAdapter(AsyncModelAdapter):
                     return {"output": "".join(chunks), "metadata": self._usage() | {"model": model}}
                 response = await self._retry(self.client.chat.completions.create, **payload)
                 usage = getattr(response, "usage", None)
+                message = response.choices[0].message if response.choices else None
+                tool_calls = []
+                for call in getattr(message, "tool_calls", None) or []:
+                    function = getattr(call, "function", None)
+                    if function is None:
+                        continue
+                    tool_calls.append({
+                        "id": str(getattr(call, "id", "") or ""),
+                        "name": str(getattr(function, "name", "") or ""),
+                        "arguments": str(getattr(function, "arguments", "{}") or "{}"),
+                    })
                 return {
-                    "output": response.choices[0].message.content if response.choices else "",
+                    "output": getattr(message, "content", "") if message else "",
                     "metadata": self._usage(
                         prompt_tokens=int(getattr(usage, "prompt_tokens", 0)),
                         completion_tokens=int(getattr(usage, "completion_tokens", 0)),
                         total_tokens=int(getattr(usage, "total_tokens", 0)),
                     )
-                    | {"model": model},
+                    | {"model": model, "tool_calls": tool_calls},
                 }
             except Exception as exc:
                 last_error = exc
