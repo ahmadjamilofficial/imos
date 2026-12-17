@@ -889,6 +889,57 @@ def context_handoff(target: str, session_name: str, context_path: str | None) ->
     click.echo(json.dumps({"target": target, "capsule": str(capsule_path), "handoff_path": str(handoff_path)}, indent=2))
 
 
+@cli.group("automation", invoke_without_command=True)
+@click.pass_context
+def automation_group(ctx: click.Context) -> None:
+    """Manage persistent, user-level automations."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@automation_group.group("startup", invoke_without_command=True)
+@click.pass_context
+def startup_group(ctx: click.Context) -> None:
+    """Manage applications launched at user login."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@startup_group.command("add")
+@click.argument("name")
+@click.option("--command", "command_name", required=True)
+@click.option("--arg", "args", multiple=True)
+@click.option("--cwd", default=None)
+@click.option("--url", default=None, help="Optional HTTP(S) URL to open after the app responds.")
+@click.option("--wait-seconds", default=60, type=click.IntRange(0, 300))
+def startup_add(name: str, command_name: str, args: tuple[str, ...], cwd: str | None, url: str | None, wait_seconds: int) -> None:
+    from imos.startup import StartupManager
+    if not click.confirm("Create a user-level login startup entry for this command?", default=False):
+        raise click.ClickException("No startup entry was created.")
+    try:
+        result = StartupManager().create(name, command_name, list(args), cwd=cwd, url=url, wait_seconds=wait_seconds)
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(result, indent=2))
+
+
+@startup_group.command("list")
+def startup_list() -> None:
+    from imos.startup import StartupManager
+    click.echo(json.dumps(StartupManager().list(), indent=2))
+
+
+@startup_group.command("remove")
+@click.argument("name")
+def startup_remove(name: str) -> None:
+    from imos.startup import StartupManager
+    if not click.confirm(f"Remove the user-level startup entry '{name}'?", default=False):
+        raise click.ClickException("No startup entry was removed.")
+    if not StartupManager().remove(name):
+        raise click.ClickException(f"Startup entry not found: {name}")
+    click.echo(f"Removed startup entry: {name}")
+
+
 @cli.group("agents", invoke_without_command=True)
 @click.pass_context
 def agents_group(ctx: click.Context) -> None:
