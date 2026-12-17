@@ -1,10 +1,26 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
+
+
+def directory_digest(directory: Path) -> str:
+    root = Path(directory).resolve()
+    digest = hashlib.sha256()
+    for item in sorted(root.rglob("*")):
+        if item.is_symlink():
+            raise ValueError(f"skill directory contains a symlink: {item}")
+        if not item.is_file():
+            continue
+        relative = item.relative_to(root).as_posix()
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\\0")
+        digest.update(item.read_bytes())
+    return digest.hexdigest()
 
 
 @dataclass
@@ -48,15 +64,24 @@ class SkillRegistry:
     def _load_persisted_trust(self) -> None:
         try:
             payload = json.loads(self.trusted_file.read_text(encoding="utf-8"))
-            names = payload.get("trusted", []) if isinstance(payload, dict) else []
+            trusted = payload.get("trusted", {}) if isinstance(payload, dict) else {}
         except (OSError, ValueError, TypeError):
-            names = []
-        for name in names:
+            trusted = {}
+        if not isinstance(trusted, dict):
+            return
+        for name, expected_digest in trusted.items():
             if not isinstance(name, str) or not name or Path(name).name != name:
                 continue
-            candidate = (self.managed_root / name).resolve()
-            if self._is_within(candidate, self.managed_root) and candidate.is_dir():
-                self.trusted_dirs.append(candidate)
+            candidate = self.managed_root / name
+            if candidate.is_symlink() or not candidate.is_dir():
+                continue
+            if not self._is_within(candidate, self.managed_root):
+                continue
+            try:
+                if directory_digest(candidate) == str(expected_digest):
+                    self.trusted_dirs.append(candidate.resolve())
+            except OSError:
+                continue
 
     @staticmethod
     def _is_within(path: Path, root: Path) -> bool:
