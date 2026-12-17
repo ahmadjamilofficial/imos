@@ -159,3 +159,21 @@ def test_gateway_runtime_executes_only_explicitly_trusted_skill_tools(tmp_path: 
 
     assert result.ok is True
     assert result.output == {"echo": "hello"}
+
+
+def test_installed_package_uses_bundled_skill_data_fallback(tmp_path: Path, monkeypatch):
+    import connectai.skills as skills_module
+
+    package_dir = tmp_path / "site-packages" / "connectai"
+    package_dir.mkdir(parents=True)
+    fake_module = package_dir / "skills.py"
+    fake_module.write_text("# test module", encoding="utf-8")
+    prefix = tmp_path / "venv"
+    bundled_data = prefix / "share" / "connectai" / "skills"
+    bundled_data.mkdir(parents=True)
+    monkeypatch.setattr(skills_module, "__file__", str(fake_module))
+    monkeypatch.setattr(skills_module.sys, "prefix", str(prefix))
+
+    registry = SkillRegistry(workspace_root=tmp_path / "workspace", managed_root=tmp_path / "managed")
+
+    assert registry.bundled_root == bundled_data.resolve()
