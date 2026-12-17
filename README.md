@@ -46,6 +46,19 @@ imos models
 imos self-test
 ```
 
+Manage multiple cloud or local models without changing the application code:
+
+```bash
+imos model add primary --provider openai --model gpt-4o --default
+imos model add local-qwen --provider ollama --model qwen2.5 --base-url http://localhost:11434/v1
+imos model add my-server --provider custom --model my-model --base-url http://localhost:8000/v1
+imos model list
+imos model test primary
+imos model use local-qwen
+```
+
+Supported presets include OpenAI, Anthropic, Groq, OpenRouter, DeepSeek, Mistral, Together AI, Fireworks AI, Gemini's OpenAI-compatible endpoint, Ollama, LM Studio, vLLM, and custom OpenAI-compatible servers. Credentials entered interactively are stored through the operating-system keychain; alternatively, provide an environment-variable name with `--api-key-env`. Do not put secrets in command-line arguments.
+
 Start an interactive session:
 
 ```bash
