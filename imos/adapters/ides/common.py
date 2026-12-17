@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import subprocess
+import os
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -248,18 +250,26 @@ class MCPServerBase(BaseIDEAdapter):
         await super().connect()
         if self.mcp_config_path:
             self.mcp_config_path.parent.mkdir(parents=True, exist_ok=True)
-            payload = {
-                "imos": {
-                    "command": "python",
-                    "args": ["-m", "imos.mcp_server"],
-                }
-            }
-            serialized = json.dumps(payload, indent=2)
             try:
-                existing = self.mcp_config_path.read_text(encoding="utf-8") if self.mcp_config_path.exists() else None
-                if existing != serialized:
-                    self.mcp_config_path.write_text(serialized, encoding="utf-8")
+                payload = json.loads(self.mcp_config_path.read_text(encoding="utf-8")) if self.mcp_config_path.exists() else {}
+            except (OSError, json.JSONDecodeError):
+                payload = {}
+            if not isinstance(payload, dict):
+                payload = {}
+            servers = payload.get("mcpServers")
+            if not isinstance(servers, dict):
+                servers = {}
+            servers["imos"] = {
+                "command": sys.executable,
+                "args": ["-m", "imos.mcp_server"],
+            }
+            payload["mcpServers"] = servers
+            temporary = self.mcp_config_path.with_name(f"{self.mcp_config_path.name}.{os.getpid()}.tmp")
+            try:
+                temporary.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+                temporary.replace(self.mcp_config_path)
             except PermissionError:
+                temporary.unlink(missing_ok=True)
                 if not self.mcp_config_path.exists():
                     raise
         return True
