@@ -101,7 +101,7 @@ def test_mcp_config_rejects_literal_secrets_in_env_references(monkeypatch, tmp_p
             "command": "python",
             "env": {"API_TOKEN": "this-is-a-literal-secret"},
         })
-    with pytest.raises(ValueError, match="literal headers"):
+    with pytest.raises(ValueError, match="literal secret fields"):
         mcp_client.save_mcp_server({
             "name": "bad-http",
             "transport": "http",
