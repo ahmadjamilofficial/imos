@@ -32,7 +32,7 @@ Run `imos` for the CLI operator, open the dashboard at http://127.0.0.1:7070, an
 
 ## Usage
 
-Run `imos` or `connect` for the unified persistent agentic REPL. Use `imos chat --session <name>` to open a named session. The old assistant entrypoint remains available as `connect-legacy` for compatibility.
+Run `imos` or `connect` for the unified persistent agentic REPL. Use `imos chat --session <name>` to open a named session. The older assistant code remains in the repository but is not used by the standard launchers.
 
 ## Example goals
 
