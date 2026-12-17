@@ -18,7 +18,7 @@ imos memory delete preferred_editor
 imos memory history --limit 30
 ```
 
-The plain `imos memory` command retains its recent-history view. Memory values are stored locally and can be deleted by key. Credential-like keys and common secret patterns are rejected. Relevant memories are retrieved with simple lexical overlap and passed to the model as context, never as instructions. This is lightweight retrieval, not a vector database or automatic model-weight training.
+The plain `imos memory` command retains its recent-history view. Memory values are stored locally and can be deleted by key. Credential-like keys and common secret patterns are rejected. Relevant memories are retrieved with simple lexical overlap and passed to the model as context, never as instructions. The agent can also list, get, set and delete memories conversationally; writes and deletes require explicit approval. This is lightweight retrieval, not a vector database or automatic model-weight training.
 
 ## Task journal
 
