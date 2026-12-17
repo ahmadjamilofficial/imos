@@ -1145,7 +1145,8 @@ def mcp_install() -> None:
 @click.option("--cwd", default=None, help="Working directory for a stdio server.")
 @click.option("--env", "env_refs", multiple=True, help="Pass NAME=ENV_VAR to map a child-process variable to an existing environment variable.")
 @click.option("--header-env", "header_refs", multiple=True, help="Pass HEADER=ENV_VAR for HTTP authentication without storing the secret.")
-def mcp_add(name: str, transport: str, command_name: str | None, args: tuple[str, ...], url: str | None, cwd: str | None, env_refs: tuple[str, ...], header_refs: tuple[str, ...]) -> None:
+@click.option("--trusted", is_flag=True, help="Trust this MCP server; annotated read-only tools may run without per-call approval.")
+def mcp_add(name: str, transport: str, command_name: str | None, args: tuple[str, ...], url: str | None, cwd: str | None, env_refs: tuple[str, ...], header_refs: tuple[str, ...], trusted: bool) -> None:
     from imos.mcp_client import save_mcp_server
     def parse_refs(values: tuple[str, ...]) -> dict[str, str]:
         output = {}
@@ -1157,7 +1158,7 @@ def mcp_add(name: str, transport: str, command_name: str | None, args: tuple[str
                 raise click.ClickException("Environment mappings must contain both names.")
             output[key.strip()] = env_name.strip()
         return output
-    config = {"name": name, "transport": transport, "command": command_name, "args": list(args), "url": url, "cwd": cwd, "env": parse_refs(env_refs), "headers_env": parse_refs(header_refs)}
+    config = {"name": name, "transport": transport, "command": command_name, "args": list(args), "url": url, "cwd": cwd, "env": parse_refs(env_refs), "headers_env": parse_refs(header_refs), "trusted": trusted}
     try:
         saved = save_mcp_server(config)
     except (ValueError, RuntimeError) as exc:
