@@ -86,11 +86,13 @@ class NodePairingStore:
     def _prune_pending(self, state: Dict[str, Any]) -> bool:
         now = time.time()
         pending = state.get("pending_pairs", [])
-        kept = [
-            item for item in pending
-            if float(item.get("expires_at", 0)) > now
-            and int(item.get("attempts", 0)) < self.max_pair_attempts
-        ]
+        kept = []
+        for item in pending:
+            try:
+                if float(item.get("expires_at", 0)) > now and int(item.get("attempts", 0)) < self.max_pair_attempts:
+                    kept.append(item)
+            except (TypeError, ValueError):
+                continue
         changed = len(kept) != len(pending)
         state["pending_pairs"] = kept
         return changed
@@ -219,8 +221,13 @@ class NodePairingStore:
         with self._lock:
             state = self.load()
             node = self._find_node(state, node_id)
-            event = {"message": str(message or "")[:2000], "ts": self._now_iso()}
-            node.setdefault("notifications", []).append(event)
+            clean_message = str(message or "").strip()
+            if not clean_message:
+                raise ValueError("notification message is required")
+            event = {"message": clean_message[:2000], "ts": self._now_iso()}
+            notifications = node.setdefault("notifications", [])
+            notifications.append(event)
+            node["notifications"] = notifications[-100:]
             node["last_seen"] = self._now_iso()
             self.save(state)
             return event
@@ -251,6 +258,8 @@ class NodePairingStore:
         with self._lock:
             state = self.load()
             node = self._find_authenticated_node(state, node_id, node_token)
+            if payload is not None and not isinstance(payload, dict):
+                raise ValueError("location payload must be an object")
             encoded = json.dumps(payload or {})
             if len(encoded.encode("utf-8")) > MAX_LOCATION_PAYLOAD_BYTES:
                 raise ValueError("location payload exceeds the 16 KiB limit")
