@@ -889,6 +889,57 @@ def context_handoff(target: str, session_name: str, context_path: str | None) ->
     click.echo(json.dumps({"target": target, "capsule": str(capsule_path), "handoff_path": str(handoff_path)}, indent=2))
 
 
+@cli.group("browser", invoke_without_command=True)
+@click.pass_context
+def browser_group(ctx: click.Context) -> None:
+    """Manage the authorized local browser connection."""
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+@browser_group.command("attach")
+@click.option("--cdp-url", default="http://127.0.0.1:9222", show_default=True)
+def browser_attach(cdp_url: str) -> None:
+    from imos.adapters.webapps.browser_adapter import BrowserAdapter
+    try:
+        BrowserAdapter._validate_cdp_endpoint(cdp_url)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    save_adapter_config("local_browser", {
+        "name": "local_browser",
+        "adapter_type": "webapp",
+        "provider": "browser",
+        "module": "imos.adapters.webapps.browser_adapter",
+        "class_name": "BrowserAdapter",
+        "cdp_url": cdp_url,
+        "BROWSER_TYPE": "chromium",
+        "auto_connect": False,
+    })
+    click.echo(json.dumps({"configured": True, "cdp_url": cdp_url, "note": "The endpoint must be a local Chromium debugging port. The browser must be started with remote debugging enabled."}, indent=2))
+
+
+@browser_group.command("detach")
+def browser_detach() -> None:
+    remove_adapter_config("local_browser")
+    click.echo("Removed the local browser attachment configuration. The default IMOS-managed browser will be used.")
+
+
+@browser_group.command("tabs")
+def browser_tabs() -> None:
+    async def _tabs():
+        registry = AdapterRegistry()
+        await registry.auto_discover()
+        adapter = registry.get("local_browser")
+        if adapter is None:
+            raise click.ClickException("Browser adapter is unavailable.")
+        try:
+            result = await adapter.list_tabs()
+            click.echo(json.dumps(result, indent=2))
+        finally:
+            await adapter.disconnect()
+    asyncio.run(_tabs())
+
+
 @cli.group(invoke_without_command=True)
 @click.pass_context
 def mcp(ctx: click.Context) -> None:
