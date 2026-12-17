@@ -35,13 +35,21 @@ Desktop keyboard/mouse and screenshot support depend on the local operating syst
 
 ## Validation
 
-The GitHub Actions workflow installs `requirements.txt` and runs:
+The Linux GitHub Actions workflow installs the project and declared requirements, compiles the runtime packages, checks the CLI help output, builds a wheel, installs that wheel, verifies the installed `imos` and `connect` entrypoints, and runs the complete repository test suite:
 
 ```bash
-python -m pytest -q test_gateway_runtime.py tests/test_imos_safety.py tests/test_agent_loop.py
+python -m compileall -q imos gateway_runtime core
+python -m imos.cli --help
+python -m pip wheel . --no-deps --wheel-dir dist
+python -m pip install --no-deps --force-reinstall dist/*.whl
+imos --help
+connect --help
+python -m pytest -q
 ```
 
-The suite covers gateway behavior, destructive-action approval, model-directed tool execution, session context, desktop tool schemas, and browser capability discovery. A passing CI run is not a substitute for a live test on the target Windows machine with a configured model key.
+A separate Windows GitHub Actions workflow installs Chromium and runs native Windows smoke tests for process inspection, a harmless shell command, a complete model-tool-call round trip through the Windows OS adapter, and multi-step browser navigation, text extraction, and screenshot feedback.
+
+CI verifies code paths in hosted runners. It cannot validate the user's own API credentials, local policy prompts, physical keyboard/mouse interaction, display permissions, audio devices, or applications installed on their machine. Those require the local acceptance checklist below.
 
 
 ## MCP integration
@@ -70,3 +78,20 @@ The Windows workflow runs native smoke tests for process inspection, a harmless 
 
 
 The CLI's `--adapters`/model selection is honored when it identifies a configured model adapter. `--beast` enables broader multi-model analysis: the primary agent can request independent reviews from selected alternate models, while remaining responsible for validating their findings and executing the work.
+
+
+
+## Local acceptance checklist
+
+Run these checks on the target computer after installation:
+
+1. Run `imos self-test` and confirm every reported check passes. Investigate any missing optional adapter separately.
+2. Configure a supported model using `imos adapters add model <name> --provider <provider> --model <model>`, then run `imos adapters test <name>`.
+3. Run `imos run "Explain the current workspace structure without changing files"` and verify that the agent inspects real files and reports accurate results.
+4. Ask the agent to create a small, harmless text file in a temporary project folder, then verify the file contents yourself.
+5. Start a harmless local HTTP server and ask the agent to open its local page in the managed browser, inspect the page, and capture a screenshot.
+6. In an interactive desktop session, test screenshot observation and a harmless keyboard/mouse action on a blank test application. Confirm that the separate approval prompt appears for consequential input.
+7. Verify that a denied action does not run, and inspect the audit log for the recorded approval decision.
+8. Restart IMOS and reopen the named session. Confirm that it restores conversational context but rechecks current machine state rather than blindly replaying previous actions.
+
+Do not use a production account, real customer data, or valuable files for acceptance tests. Never disable approval checks to make a test pass.
