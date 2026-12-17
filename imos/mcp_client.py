@@ -125,8 +125,8 @@ class MCPClientManager:
         if transport == "stdio":
             from mcp import StdioServerParameters
             from mcp.client.stdio import stdio_client
-            env = dict(os.environ)
-            env.update(_resolve_env_mapping(config.get("env")))
+            from imos.process_env import build_child_environment
+            env = build_child_environment(config.get("env"))
             params = StdioServerParameters(
                 command=str(config["command"]),
                 args=[str(arg) for arg in config.get("args", [])],
