@@ -102,6 +102,34 @@ class ToolCatalog:
         for tool in STATIC_TOOLS:
             self._tools[tool.name] = tool
 
+    def register_skill(self, skill: Any) -> str:
+        name = str(getattr(skill, "name", "")).strip()
+        if not name:
+            raise ValueError("skill name is required")
+        tool_name = f"skill_{name}"
+        if tool_name in self._tools:
+            raise ValueError(f"skill tool name conflicts with an existing tool: {tool_name}")
+        schema = getattr(skill, "schema", None)
+        if not isinstance(schema, dict) or schema.get("type") != "object":
+            raise ValueError(f"skill {name} must expose an object input schema")
+        description = str(getattr(skill, "description", "")).strip() or f"Run the {name} skill"
+        definition = {
+            "type": "function",
+            "function": {
+                "name": tool_name,
+                "description": description,
+                "parameters": schema,
+            },
+        }
+        self._tools[tool_name] = CatalogTool(
+            name=tool_name,
+            group="skills",
+            description=description,
+            definition=definition,
+            implemented=True,
+        )
+        return tool_name
+
     def names(self) -> Set[str]:
         return set(self._tools.keys())
 
