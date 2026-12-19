@@ -1,0 +1,72 @@
+name: Windows installer smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "install.bat"
+      - "install.ps1"
+      - ".github/workflows/windows-installer.yml"
+      - "setup/**"
+      - "imos/**"
+      - "requirements.txt"
+      - "setup.py"
+  pull_request:
+    branches: [main]
+    paths:
+      - "install.bat"
+      - "install.ps1"
+      - ".github/workflows/windows-installer.yml"
+      - "setup/**"
+      - "imos/**"
+      - "requirements.txt"
+      - "setup.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-install:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Parse PowerShell installer
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD "install.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+      - name: Run complete non-interactive Windows installation
+        shell: pwsh
+        run: |
+          $installPath = Join-Path $env:RUNNER_TEMP "IMOS-Installer-Smoke"
+          & .\install.ps1 -InstallDir $installPath -SkipWizard -SkipWakeAutostart -SkipBrowserInstall
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify installed command and CLI groups
+        shell: pwsh
+        run: |
+          $launcher = Join-Path $env:LOCALAPPDATA "IMOS-bin\imos.cmd"
+          if (-not (Test-Path $launcher)) { throw "Launcher was not created: $launcher" }
+          & $launcher --help
+          if ($LASTEXITCODE -ne 0) { throw "imos --help failed" }
+          & $launcher mcp --help
+          if ($LASTEXITCODE -ne 0) { throw "imos mcp --help failed" }
+          & $launcher wake --help
+          if ($LASTEXITCODE -ne 0) { throw "imos wake --help failed" }
+          & $launcher status
+          if ($LASTEXITCODE -ne 0) { throw "imos status failed" }
