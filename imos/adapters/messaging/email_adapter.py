@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import email
 import imaplib
+import re
 import smtplib
 from email.header import decode_header, make_header
 from email.message import EmailMessage
@@ -70,7 +71,10 @@ class EmailAdapter(BaseMessagingAdapter):
         return "\n".join(chunks).strip()[:20000]
 
     def _fetch_raw_message(self, imap, message_id: str):
-        status, data = imap.fetch(str(message_id).encode("ascii", errors="ignore"), "(BODY.PEEK[])")
+        identifier = str(message_id).strip()
+        if not re.fullmatch(r"[0-9]{1,20}", identifier):
+            raise ValueError("Email message IDs must be numeric IMAP identifiers.")
+        status, data = imap.fetch(identifier, "(BODY.PEEK[])")
         if status != "OK":
             raise RuntimeError(f"Unable to fetch email message {message_id}")
         raw = next((item[1] for item in data if isinstance(item, tuple) and len(item) > 1), None)
@@ -82,6 +86,8 @@ class EmailAdapter(BaseMessagingAdapter):
         """Search the inbox using IMAP search criteria and return message headers."""
         safe_limit = max(1, min(int(limit), 50))
         criteria = str(query or "ALL").strip() or "ALL"
+        if any(ord(char) < 32 or ord(char) == 127 for char in criteria):
+            raise ValueError("IMAP search criteria cannot contain control characters.")
 
         def _search():
             rows = []
