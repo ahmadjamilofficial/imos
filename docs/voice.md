@@ -28,7 +28,7 @@ IMOS requests MP3 audio from ElevenLabs' streaming text-to-speech endpoint and s
 - `POST /api/voice/config`: persists enabled state, voice ID and supported speech model.
 - `POST /api/voice/synthesize`: accepts `{"text":"..."}` and returns generated `audio/mpeg`.
 
-Speech input is separate from speech output. The dashboard uses the browser's SpeechRecognition implementation when available and retains the optional server-microphone listen route for supported local installations. Browser speech recognition availability and microphone permission depend on the browser and operating system.
+Speech input is separate from speech output. The dashboard uses the browser's SpeechRecognition implementation when available and retains the optional server-microphone Listen Once route for supported local installations. Microphone access is activated only after the user clicks the microphone control; continuous wake-word listening is not started automatically. Browser speech recognition availability and microphone permission depend on the browser and operating system.
 
 ## Limits and safety
 
