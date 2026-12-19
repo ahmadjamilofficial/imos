@@ -87,6 +87,7 @@ write_new_dashboard.py
 # ── Additional local runtime and private state ─────────────────────────────
 .imos/
 .openclaw/workspace/auth/
+.openclaw/workspace/nodes/
 .openclaw/workspace/memory/
 .openclaw/workspace/sessions/
 .tmp_manual_core_layers/
