@@ -97,8 +97,7 @@ def _delete_secret(provider: str, field: dict[str, Any]) -> None:
 
 
 VOICE_PROFILES = [
-    {"id": "jarvis", "label": "David / Jarvis"},
-    {"id": "friday", "label": "Zira / Friday"},
+    {"id": "21m00Tcm4TlvDq8ikWAM", "label": "Rachel (ElevenLabs default)"},
 ]
 
 
@@ -822,18 +821,22 @@ def get_voice_settings() -> dict[str, Any]:
     voice = cfg["automation"]["voice"]
     return {
         "enabled": bool(voice.get("enabled", True)),
-        "voice": str(voice.get("voice", "jarvis")).strip() or "jarvis",
+        "provider": str(voice.get("provider", "elevenlabs")).strip() or "elevenlabs",
+        "voice": str(voice.get("voice", "21m00Tcm4TlvDq8ikWAM")).strip() or "21m00Tcm4TlvDq8ikWAM",
+        "model": str(voice.get("model", "eleven_multilingual_v2")).strip() or "eleven_multilingual_v2",
         "rate": int(voice.get("rate", 175) or 175),
         "wake_words": voice.get("wake_words", ["imos", "hey imos"]),
         "profiles": VOICE_PROFILES,
     }
 
 
-def save_voice_settings(*, enabled: bool, voice: str, rate: int, wake_words: list[str] | None = None) -> dict[str, Any]:
+def save_voice_settings(*, enabled: bool, voice: str, rate: int, wake_words: list[str] | None = None, provider: str = "elevenlabs", model: str = "eleven_multilingual_v2") -> dict[str, Any]:
     cfg = _config_root()
     cfg["automation"]["voice"] = {
         "enabled": bool(enabled),
-        "voice": voice or "jarvis",
+        "provider": provider if provider in {"elevenlabs"} else "elevenlabs",
+        "voice": voice or "21m00Tcm4TlvDq8ikWAM",
+        "model": model if model in {"eleven_multilingual_v2", "eleven_turbo_v2_5"} else "eleven_multilingual_v2",
         "rate": int(rate or 175),
         "wake_words": wake_words or ["imos", "hey imos"],
     }
