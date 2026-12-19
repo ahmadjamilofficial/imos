@@ -53,6 +53,7 @@
     h2 { font-size: 1rem; color: var(--accent); margin-bottom: 8px; }
     ul { margin: 12px 0 0 20px; color: var(--muted); }
     li { margin: 6px 0; }
+    pre { overflow-x: auto; margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 6px; background: #080808; color: var(--text); font-size: 12px; line-height: 1.6; }
   </style>
 </head>
 <body>
@@ -99,14 +100,15 @@
     </div>
 
     <div class="block" style="margin-top: 32px">
-      <h2>Get started</h2>
-      <ul>
-        <li>Windows: download <code>install.ps1</code> from the official GitHub repository and run it with PowerShell</li>
-        <li>macOS/Linux: download <code>install.sh</code> and run <code>bash imos-install.sh</code></li>
-        <li>See the <a href="docs/installation.md">installation guide</a> for exact commands</li>
-        <li>Sign in when prompted — sessions sync across CLI and dashboard</li>
-        <li>Dashboard live at <code>http://127.0.0.1:7070</code> during a session</li>
-      </ul>
+      <h2>Install on Windows</h2>
+      <pre><code>$installer = Join-Path $env:TEMP "imos-install.ps1"
+Invoke-WebRequest "https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1" -OutFile $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer</code></pre>
+      <h2 style="margin-top: 20px">Install on macOS / Linux</h2>
+      <pre><code>curl -fsSL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.sh -o imos-install.sh
+bash imos-install.sh</code></pre>
+      <p>Both commands use the maintained installers from the official repository. Windows installs under <code>%LOCALAPPDATA%\IMOS</code>; macOS/Linux installs under <code>~/imos</code>.</p>
+      <p><a href="https://github.com/ahmadjamilofficial/imos/blob/main/docs/installation.md">Read the complete installation guide</a> · <a href="https://github.com/ahmadjamilofficial/imos">Source repository</a></p>
     </div>
   </div>
 </body>
