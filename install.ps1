@@ -21,9 +21,12 @@ function Say([string]$Message, [string]$Color = $Orange) {
     [Console]::WriteLine("$Color$Message$Reset")
 }
 function Step([string]$Name, [scriptblock]$Action) {
-    Say "  >> $Name"
+    $frames = @("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+    $started = [Diagnostics.Stopwatch]::StartNew()
+    Say "  ◌  $Name" $Orange
     & $Action
-    Say "  OK  $Name" $Green
+    $started.Stop()
+    [Console]::WriteLine("$Green✓$Reset  $Name  $Muted($([math]::Round($started.Elapsed.TotalSeconds, 1))s)$Reset")
 }
 function Find-Python {
     # Prefer the interpreter selected on PATH (including actions/setup-python),
