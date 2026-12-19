@@ -25,7 +25,7 @@ class FakeAuth:
 
 class FakeRuntime:
     def __init__(self, tmp_path, *, cloud: bool = False):
-        self.config = SimpleNamespace(deployment_mode="cloud" if cloud else "local")
+        self.config = SimpleNamespace(deployment_mode="cloud" if cloud else "local", dashboard_host="127.0.0.1", webhook_bearer_token="")
         self.auth = FakeAuth(required=cloud)
         self.nodes = NodePairingStore(tmp_path / "nodes.json")
 
