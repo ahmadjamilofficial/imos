@@ -88,13 +88,18 @@ def render_node_client_html() -> str:
     let nodeToken = "";
     async function post(url, body, authenticated = false) {
       const headers = {"Content-Type":"application/json"};
-      if (authenticated && nodeToken) headers["Authorization"] = "Bearer " + nodeToken;
+      if (authenticated) {
+        if (!nodeToken) throw new Error("Register this node before sending updates.");
+        headers["Authorization"] = "Bearer " + nodeToken;
+      }
       const res = await fetch(url, {
         method: "POST",
         headers,
         body: JSON.stringify(body)
       });
-      return await res.json();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
     }
     async function createPair() {
       const out = await post("/api/node/pair", {label: document.getElementById("pairLabel").value.trim() || "phone"});
@@ -120,7 +125,6 @@ def render_node_client_html() -> str:
     async function pushScreen() {
       const out = await post("/api/node/screen", {
         node_id: document.getElementById("nodeId").value.trim(),
-        node_token: nodeToken,
         screen: document.getElementById("screenPayload").value
       }, true);
       document.getElementById("updateOutput").textContent = JSON.stringify(out, null, 2);
@@ -128,7 +132,6 @@ def render_node_client_html() -> str:
     async function pushCamera() {
       const out = await post("/api/node/camera", {
         node_id: document.getElementById("nodeId").value.trim(),
-        node_token: nodeToken,
         camera: document.getElementById("cameraPayload").value
       }, true);
       document.getElementById("updateOutput").textContent = JSON.stringify(out, null, 2);
@@ -138,7 +141,6 @@ def render_node_client_html() -> str:
       try { location = JSON.parse(document.getElementById("locationPayload").value || "{}"); } catch (e) {}
       const out = await post("/api/node/location", {
         node_id: document.getElementById("nodeId").value.trim(),
-        node_token: nodeToken,
         location
       }, true);
       document.getElementById("updateOutput").textContent = JSON.stringify(out, null, 2);
