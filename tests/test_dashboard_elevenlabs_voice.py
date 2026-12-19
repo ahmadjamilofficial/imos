@@ -19,3 +19,9 @@ def test_dashboard_voice_control_can_abort_playback_and_synthesis():
     assert "voiceSynthesisController.abort()" in html
     assert "voiceAudio.pause()" in html
     assert "URL.revokeObjectURL" in html
+
+
+def test_voice_output_is_interrupted_when_user_starts_a_new_turn():
+    html = (Path(__file__).resolve().parents[1] / "static" / "dashboard.html").read_text(encoding="utf-8")
+
+    assert "if (voiceAudio || voiceSynthesisController) stopVoice();" in html
