@@ -14,36 +14,41 @@ It documents the CLI shipped in `imos/cli.py`. Optional integrations still requi
 - Network access for cloud providers and package installation.
 - Playwright Chromium for the managed browser feature.
 
-### Install from source
+### Quick install
 
-Windows PowerShell:
+### Windows PowerShell
 
 ```powershell
-git clone https://github.com/ahmadjamilofficial/imos.git
-cd imos
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -e .
-python -m playwright install chromium
-imos init
+$installer = Join-Path $env:TEMP "imos-install.ps1"
+Invoke-WebRequest "https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1" -OutFile $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer
 ```
 
-macOS / Linux:
+### macOS / Linux
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.sh -o imos-install.sh
+bash imos-install.sh
+```
+
+Windows installs under `%LOCALAPPDATA%\IMOS` and creates a global `imos` launcher. macOS/Linux installs under `~/imos` and creates `~/.local/bin/imos`. Open a new terminal after installation and ensure `~/.local/bin` is on PATH on macOS/Linux.
+
+### Install from source (developers)
 
 ```bash
 git clone https://github.com/ahmadjamilofficial/imos.git
 cd imos
-python3 -m venv .venv
-source .venv/bin/activate
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS / Linux: source .venv/bin/activate
 python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 python -m pip install -e .
 python -m playwright install chromium
 imos init
 ```
 
 The editable install exposes three entry points: `imos`, `connect` and `connectai`. The primary user-facing command is `imos`.
-
 ### Verify the installation
 
 ```bash
