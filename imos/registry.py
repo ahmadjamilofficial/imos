@@ -66,6 +66,23 @@ class AdapterRegistry:
                     adapter.status = "error"
             self.register(adapter)
             discovered.append(adapter)
+        from imos.hub import runtime_adapter_configs
+
+        for entry in runtime_adapter_configs():
+            if entry["name"] in seen_names or entry["name"] in self._adapters:
+                continue
+            adapter = await self._instantiate_adapter(entry)
+            if adapter is None:
+                continue
+            if entry.get("auto_connect", True):
+                try:
+                    await adapter.connect()
+                except Exception:
+                    adapter.status = "error"
+            self.register(adapter)
+            seen_names.add(adapter.name)
+            discovered.append(adapter)
+
         for entry in self._builtin_adapters():
             if entry["name"] in seen_names or entry["name"] in self._adapters:
                 continue
