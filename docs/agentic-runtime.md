@@ -7,7 +7,12 @@ When a supported tool-calling model is configured, `IMOSOrchestrator` routes the
 The loop currently exposes:
 - Local operating-system capabilities from `OsControlAdapter`, including file operations, shell commands, process inspection/launch, system information, desktop keyboard/mouse input, screenshots, and selected system-management operations.
 - Local browser capabilities from `BrowserAdapter`, including navigation, page inspection, clicks, form filling, screenshots, downloads, and uploads.
+- Explicit native tools from connected VCS adapters: repository/file/branch/commit/issue/PR inspection and selected write operations. Repository writes, merges, workflow dispatches, and other state-changing GitHub actions require separate user approval. Repository deletion is not exposed as an agent tool.
+- Explicit native tools from connected messaging adapters: message retrieval and message sending. External message sending requires separate user approval. The current email adapter remains a limited SMTP/IMAP connector, not a full OAuth-backed Gmail thread-management implementation.
+- Additional third-party tools discovered through configured MCP servers, subject to MCP trust annotations and approval checks.
 - Recent user/assistant messages from the current IMOS session.
+
+Only an explicit allowlist of VCS and messaging methods is exposed. Other adapter methods are not automatically callable merely because an adapter is installed. Payment and general Google Workspace operations are not included in this native allowlist; connect them through a separately reviewed MCP server until dedicated implementations and approval policies are added.
 
 The model can call tools over multiple turns, inspect the returned result, change approach, and produce a natural-language completion response. The loop stops after 24 model turns and reports that the goal is incomplete rather than claiming success.
 
