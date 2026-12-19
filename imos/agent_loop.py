@@ -97,8 +97,8 @@ class AgentLoop:
         "cancel_run", "create_release", "upload_release_asset", "create_gist",
         "register_webhook",
     }
-    MESSAGING_READ_METHODS = {"fetch_messages"}
-    MESSAGING_WRITE_METHODS = {"send_message"}
+    MESSAGING_READ_METHODS = {"fetch_messages", "search_messages", "get_message"}
+    MESSAGING_WRITE_METHODS = {"send_message", "reply_to_message"}
     DESTRUCTIVE_SHELL = re.compile(
         r"(^|[;&|\s])(rm\s+-[rf]{1,2}|rmdir|rd\s+/s|del\s+/[fq]|remove-item|"
         r"os\.remove|shutil\.rmtree|unlink|format(?:\s|$)|wipe|shutdown|restart-computer|"
