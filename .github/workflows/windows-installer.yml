@@ -55,8 +55,9 @@ jobs:
         shell: pwsh
         run: |
           $installPath = Join-Path $env:RUNNER_TEMP "IMOS-Installer-Smoke"
-          & .\install.ps1 -InstallDir $installPath -SkipWizard -SkipWakeAutostart -SkipBrowserInstall
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path $installPath -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $installPath "keep.txt") -Value "preserve this file"
+          & .\install.ps1 -InstallDir $installPath -SkipWizard -SkipBrowserInstall
       - name: Verify installed command and CLI groups
         shell: pwsh
         run: |
