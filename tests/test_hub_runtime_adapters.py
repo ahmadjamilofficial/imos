@@ -129,12 +129,9 @@ def test_connector_secret_falls_back_to_private_env_file_without_keyring(tmp_pat
 
 
 def test_voice_settings_default_to_elevenlabs_and_persist_dynamic_voice(monkeypatch):
-    saved = {}
-    monkeypatch.setattr(
-        "imos.hub._config_root",
-        lambda: {"automation": {"voice": {}}},
-    )
-    monkeypatch.setattr("imos.hub.save_config", lambda config: saved.update(config))
+    saved = {"automation": {"voice": {}}}
+    monkeypatch.setattr("imos.hub._config_root", lambda: saved)
+    monkeypatch.setattr("imos.hub.save_config", lambda config: None)
 
     from imos.hub import get_voice_settings, save_voice_settings
 
