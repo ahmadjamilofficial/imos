@@ -675,6 +675,16 @@ class FakeMessagingAdapter(__import__("imos.adapters.messaging.common", fromlist
     async def fetch_messages(self):
         return [{"id": "1", "subject": "A client inquiry"}]
 
+    async def search_messages(self, query: str = "ALL", limit: int = 20):
+        return [{"id": "1", "query": query, "limit": limit}]
+
+    async def get_message(self, message_id: str):
+        return {"id": message_id, "body": "Please send a quote."}
+
+    async def reply_to_message(self, message_id: str, message: str):
+        self.sent.append({"message_id": message_id, "message": message})
+        return {"status": "sent", "message_id": message_id}
+
 
 def test_agent_loop_exposes_email_read_and_requires_approval_before_sending() -> None:
     email_adapter = FakeMessagingAdapter()
@@ -706,3 +716,42 @@ def test_agent_loop_exposes_email_read_and_requires_approval_before_sending() ->
     ))
     assert sent.success is True
     assert email_adapter.sent == [{"message": "Hello", "channel": "client@example.test"}]
+
+
+def test_email_thread_read_tools_and_reply_are_separately_permissioned() -> None:
+    email_adapter = FakeMessagingAdapter()
+    email_adapter.status = "connected"
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter(), integrations=[email_adapter]), FakeModel("imos_echo", {"value": "safe"}))
+    _, mapping = loop._tool_schemas()
+
+    search = asyncio.run(loop._execute_tool(
+        "email", "search_messages", {"query": "UNSEEN", "limit": 5}, {}, mapping
+    ))
+    assert search.success is True
+    assert search.output == [{"id": "1", "query": "UNSEEN", "limit": 5}]
+
+    original = asyncio.run(loop._execute_tool(
+        "email", "get_message", {"message_id": "1"}, {}, mapping
+    ))
+    assert original.success is True
+    assert original.output["body"] == "Please send a quote."
+
+    denied = asyncio.run(loop._execute_tool(
+        "email", "reply_to_message",
+        {"message_id": "1", "message": "Thank you. I will send the quote shortly."},
+        {}, mapping,
+    ))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert email_adapter.sent == []
+
+    approved = asyncio.run(loop._execute_tool(
+        "email", "reply_to_message",
+        {"message_id": "1", "message": "Thank you. I will send the quote shortly."},
+        {"confirm": True}, mapping,
+    ))
+    assert approved.success is True
+    assert email_adapter.sent == [{
+        "message_id": "1",
+        "message": "Thank you. I will send the quote shortly.",
+    }]
