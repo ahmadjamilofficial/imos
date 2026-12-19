@@ -34,7 +34,7 @@ set "REPO_DIR=%INSTALL_DIR%"
 if exist "%REPO_DIR%\setup.py" if exist "%REPO_DIR%\imos" (
     where git >nul 2>nul
     if not errorlevel 1 (
-        call :progress Updating existing repository git -C "%REPO_DIR%" pull --ff-only
+        call :progress "Updating existing repository" git -C "%REPO_DIR%" pull --ff-only
         if errorlevel 1 goto :error
     ) else (
         call :ok Using existing installation; Git is unavailable for updates
@@ -50,10 +50,10 @@ if exist "%REPO_DIR%" (
 
 where git >nul 2>nul
 if not errorlevel 1 (
-    call :progress Cloning IMOS repository git clone "%REPO_URL%" "%REPO_DIR%"
+    call :progress "Cloning IMOS repository" git clone "%REPO_URL%" "%REPO_DIR%"
     if errorlevel 1 goto :error
 ) else (
-    call :progress Downloading IMOS source archive powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $zip=Join-Path $env:TEMP 'imos-main.zip'; $stage=Join-Path $env:TEMP 'imos-main-extract'; try { Invoke-WebRequest '%ARCHIVE_URL%' -OutFile $zip; if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }; Expand-Archive $zip $stage -Force; New-Item -ItemType Directory -Path '%REPO_DIR%' -Force | Out-Null; Copy-Item (Join-Path $stage 'imos-main\*') '%REPO_DIR%' -Recurse -Force } finally { if (Test-Path $zip) { Remove-Item $zip -Force }; if (Test-Path $stage) { Remove-Item $stage -Recurse -Force } }"
+    call :progress "Downloading IMOS source archive" powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $zip=Join-Path $env:TEMP 'imos-main.zip'; $stage=Join-Path $env:TEMP 'imos-main-extract'; try { Invoke-WebRequest '%ARCHIVE_URL%' -OutFile $zip; if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }; Expand-Archive $zip $stage -Force; New-Item -ItemType Directory -Path '%REPO_DIR%' -Force | Out-Null; Copy-Item (Join-Path $stage 'imos-main\*') '%REPO_DIR%' -Recurse -Force } finally { if (Test-Path $zip) { Remove-Item $zip -Force }; if (Test-Path $stage) { Remove-Item $stage -Recurse -Force } }"
     if errorlevel 1 goto :error
 )
 
@@ -81,7 +81,7 @@ goto :error
 call :ok Python launcher found
 call :step 3/9 Preparing virtual environment
 if not exist "%REPO_DIR%\venv\Scripts\python.exe" (
-    call :progress Creating virtual environment %PY% -m venv "%REPO_DIR%\venv"
+    call :progress "Creating virtual environment" %PY% -m venv "%REPO_DIR%\venv"
     if errorlevel 1 goto :error
 ) else (
     call :ok Reusing existing virtual environment
@@ -94,15 +94,15 @@ if not exist "%VENV%" (
 set "IMOS_HOME=%REPO_DIR%"
 
 call :step 4/9 Installing IMOS runtime
-call :progress Upgrading pip "%VENV%" -m pip install --upgrade pip
+call :progress "Upgrading pip" "%VENV%" -m pip install --upgrade pip
 if errorlevel 1 goto :error
-call :progress Installing project dependencies "%VENV%" -m pip install -r "%REPO_DIR%\requirements.txt"
+call :progress "Installing project dependencies" "%VENV%" -m pip install -r "%REPO_DIR%\requirements.txt"
 if errorlevel 1 goto :error
-call :progress Installing IMOS command "%VENV%" -m pip install -e "%REPO_DIR%"
+call :progress "Installing IMOS command" "%VENV%" -m pip install -e "%REPO_DIR%"
 if errorlevel 1 goto :error
 
 call :step 5/9 Installing Playwright browser runtime
-call :progress Installing Chromium for Playwright "%VENV%" -m playwright install chromium
+call :progress "Installing Chromium for Playwright" "%VENV%" -m playwright install chromium
 if errorlevel 1 goto :error
 
 call :step 6/9 Preparing local configuration
@@ -118,7 +118,7 @@ if not exist "%REPO_DIR%\.env" (
 ) else (
     call :ok Existing .env preserved
 )
-call :progress Bootstrapping IMOS providers and services "%VENV%" -c "import os; from pathlib import Path; from setup.bootstrap import initialize_imos_runtime, print_bootstrap_summary; s=initialize_imos_runtime(Path(os.environ['IMOS_HOME'])); print_bootstrap_summary(s)"
+call :progress "Bootstrapping IMOS providers and services" "%VENV%" -c "import os; from pathlib import Path; from setup.bootstrap import initialize_imos_runtime, print_bootstrap_summary; s=initialize_imos_runtime(Path(os.environ['IMOS_HOME'])); print_bootstrap_summary(s)"
 if errorlevel 1 goto :error
 
 call :step 7/9 Installing global launcher
@@ -135,22 +135,22 @@ echo "%VENV%" -m imos.cli %%*
 if errorlevel 1 goto :error
 call :ok Installed launcher at "%BIN_DIR%\imos.cmd"
 
-call :progress Registering launcher directory in user PATH powershell -NoProfile -ExecutionPolicy Bypass -Command "$bin='%BIN_DIR%'; $p=[Environment]::GetEnvironmentVariable('Path','User'); $items=@($p -split ';' | Where-Object { $_ }); if ($items -notcontains $bin) { [Environment]::SetEnvironmentVariable('Path', (($items + $bin) -join ';'), 'User') }"
+call :progress "Registering launcher directory in user PATH" powershell -NoProfile -ExecutionPolicy Bypass -Command "$bin='%BIN_DIR%'; $p=[Environment]::GetEnvironmentVariable('Path','User'); $items=@($p -split ';' | Where-Object { $_ }); if ($items -notcontains $bin) { [Environment]::SetEnvironmentVariable('Path', (($items + $bin) -join ';'), 'User') }"
 if errorlevel 1 goto :error
 
 call :step 8/9 Running guided setup checks
-call :progress Installing editor bridge config "%VENV%" -m imos.cli mcp install
+call :progress "Installing editor bridge config" "%VENV%" -m imos.cli mcp install
 if errorlevel 1 goto :error
-call :progress Installing wake listener "%VENV%" -m imos.cli wake install
+call :progress "Installing wake listener" "%VENV%" -m imos.cli wake install
 if errorlevel 1 goto :error
-call :progress Checking runtime status "%VENV%" -m imos.cli status
+call :progress "Checking runtime status" "%VENV%" -m imos.cli status
 if errorlevel 1 goto :error
 
 call :step 9/9 Optional first-time wizard
 set "RUN_WIZARD=Y"
 set /p RUN_WIZARD=Run IMOS setup wizard (models, services, integrations)? [Y/n]: 
 if /I not "%RUN_WIZARD%"=="N" (
-    call :progress Running setup wizard "%VENV%" -c "import os; from pathlib import Path; from setup.wizard import run_setup_wizard; home=Path(os.environ['IMOS_HOME']); run_setup_wizard(home, home, forced=True)"
+    call :progress "Running setup wizard" "%VENV%" -c "import os; from pathlib import Path; from setup.wizard import run_setup_wizard; home=Path(os.environ['IMOS_HOME']); run_setup_wizard(home, home, forced=True)"
     if errorlevel 1 goto :error
 )
 
@@ -182,9 +182,8 @@ exit /b 0
 :progress
 setlocal
 set "LABEL=%~1"
-shift
 echo %ORANGE%      ... %LABEL%%RESET%
-%*
+%2 %3 %4 %5 %6 %7 %8 %9
 if errorlevel 1 (
     echo %RED%[!] %LABEL% failed. The installer will stop here.%RESET%
     endlocal
