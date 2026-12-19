@@ -27,6 +27,11 @@ def _redact(value: Any, key: str = "") -> Any:
             r"\1[REDACTED]",
             value,
         )
+        value = re.sub(
+            r"(?i)(api[_-]?key|token|password|secret|authorization|cookie|credential)(\s*[:=]\s*)[^\s,;]+",
+            r"\1\2[REDACTED]",
+            value,
+        )
         return value[:1200]
     if value is None or isinstance(value, (bool, int, float)):
         return value
@@ -47,7 +52,7 @@ class ApprovalManager:
         item = {
             "id": approval_id,
             "capability": str(capability)[:160],
-            "reason": str(reason)[:1000],
+            "reason": _redact(str(reason))[:1000],
             "arguments": _redact(arguments),
             "created_at": datetime.now(timezone.utc).isoformat(),
             "event": event,
