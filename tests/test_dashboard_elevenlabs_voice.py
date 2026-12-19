@@ -1,0 +1,21 @@
+from pathlib import Path
+
+
+def test_dashboard_uses_server_generated_dynamic_voice_not_browser_tts():
+    html = (Path(__file__).resolve().parents[1] / "static" / "dashboard.html").read_text(encoding="utf-8")
+
+    assert "/api/voice/synthesize" in html
+    assert "/api/voice/voices" in html
+    assert "saveElevenLabsKey" in html
+    assert "playVoiceText" in html
+    assert "voice-auto-speak" in html
+    assert "speechSynthesis" not in html
+    assert "pyttsx3" not in html
+
+
+def test_dashboard_voice_control_can_abort_playback_and_synthesis():
+    html = (Path(__file__).resolve().parents[1] / "static" / "dashboard.html").read_text(encoding="utf-8")
+
+    assert "voiceSynthesisController.abort()" in html
+    assert "voiceAudio.pause()" in html
+    assert "URL.revokeObjectURL" in html
