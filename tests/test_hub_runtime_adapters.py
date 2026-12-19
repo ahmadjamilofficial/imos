@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import sys
+from types import SimpleNamespace
 
 from imos.hub import _field_env_key, runtime_adapter_configs
 from imos.registry import AdapterRegistry
@@ -31,6 +34,10 @@ def test_hub_connections_resolve_to_runtime_gmail_and_github_adapters(monkeypatc
             _field_env_key("gmail", {"key": "app_password"}): "gmail-app-password",
             _field_env_key("github", {"key": "token"}): "github-personal-token",
         },
+    )
+    monkeypatch.setattr(
+        "imos.hub._read_secret",
+        lambda provider, field, env: env.get(_field_env_key(provider, field), ""),
     )
 
     configs = runtime_adapter_configs()
@@ -65,3 +72,57 @@ def test_registry_flattens_hub_adapter_config_before_instantiation(monkeypatch):
     assert adapter.address == "user@example.test"
     assert adapter.password == "app-password"
     assert adapter.smtp_server == "smtp.gmail.com"
+
+
+def test_connector_secrets_prefer_os_keyring_and_are_removed_on_delete(tmp_path, monkeypatch):
+    secrets = {}
+
+    def get_password(service, username):
+        return secrets.get((service, username))
+
+    def set_password(service, username, password):
+        secrets[(service, username)] = password
+
+    def delete_password(service, username):
+        secrets.pop((service, username), None)
+
+    fake_keyring = SimpleNamespace(
+        get_password=get_password,
+        set_password=set_password,
+        delete_password=delete_password,
+    )
+    monkeypatch.setitem(sys.modules, "keyring", fake_keyring)
+    monkeypatch.setattr("imos.hub.ENV_PATH", tmp_path / ".env")
+    field = {"key": "token"}
+
+    from imos.hub import _delete_secret, _read_secret, _write_secret
+
+    _write_secret("github", field, "least-privilege-token")
+    assert secrets[("imos.connections", _field_env_key("github", field))] == "least-privilege-token"
+    assert not (tmp_path / ".env").exists()
+    assert _read_secret("github", field, {}) == "least-privilege-token"
+
+    _delete_secret("github", field)
+    assert _read_secret("github", field, {}) == ""
+
+
+def test_connector_secret_falls_back_to_private_env_file_without_keyring(tmp_path, monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("OS keyring unavailable")
+
+    monkeypatch.setitem(
+        sys.modules,
+        "keyring",
+        SimpleNamespace(get_password=unavailable, set_password=unavailable, delete_password=unavailable),
+    )
+    monkeypatch.setattr("imos.hub.ENV_PATH", tmp_path / ".env")
+
+    from imos.hub import _read_env, _read_secret, _write_secret
+
+    field = {"key": "app_password"}
+    _write_secret("gmail", field, "fallback-secret")
+    env_path = tmp_path / ".env"
+
+    assert _read_secret("gmail", field, _read_env()) == "fallback-secret"
+    if os.name != "nt":
+        assert env_path.stat().st_mode & 0o077 == 0
