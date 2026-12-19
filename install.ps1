@@ -165,10 +165,14 @@ try {
     if (-not (Test-Path $BinDir)) { New-Item -ItemType Directory -Path $BinDir -Force | Out-Null }
     $launcher = Join-Path $BinDir "imos.cmd"
     $launcherContent = "@echo off" + [Environment]::NewLine + '"' + $venvPython + '" -m imos.cli %*' + [Environment]::NewLine
-    Set-Content -LiteralPath $launcher -Value $launcherContent -Encoding ASCII
+    [System.IO.File]::WriteAllText($launcher, $launcherContent, [System.Text.Encoding]::ASCII)
+    if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw "Failed to create the IMOS launcher at $launcher." }
     Say "Created launcher: $launcher" $Green
+
     $clearLauncher = Join-Path $BinDir "clear.cmd"
-    Set-Content -LiteralPath $clearLauncher -Value ("@echo off" + [Environment]::NewLine + "cls" + [Environment]::NewLine) -Encoding ASCII
+    $clearContent = "@echo off" + [Environment]::NewLine + "cls" + [Environment]::NewLine
+    [System.IO.File]::WriteAllText($clearLauncher, $clearContent, [System.Text.Encoding]::ASCII)
+    if (-not (Test-Path -LiteralPath $clearLauncher -PathType Leaf)) { throw "Failed to create the CMD clear alias at $clearLauncher." }
     Say "Created CMD clear alias: $clearLauncher" $Green
 
     $oldPath = [Environment]::GetEnvironmentVariable("Path", "User")
