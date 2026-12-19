@@ -24,6 +24,7 @@ This is a material integration step, not a claim that every planned feature is c
 | Dynamic voice | Server-side ElevenLabs voice discovery and generated MP3 speech; account voices are loaded dynamically and audio is streamed through Flask | Requires a user-supplied ElevenLabs key and local browser audio permission |
 | Voice privacy | Voice key uses the OS keyring when available and a private `.env` fallback; browser output does not use generic `speechSynthesis`; microphone input is click-to-talk | Continuous wake-word listening is not started automatically |
 | Dashboard network | Flask now binds to `127.0.0.1` by default instead of all network interfaces | Remote access needs a separately secured deployment |
+| Gateway and paired-node security | Local session cookies use random high-entropy values stored as hashes; webhook credentials are excluded from interactive authentication; pairing codes/secrets and node tokens are hashed; screen/camera/location updates require scoped node bearer tokens; dashboard request bodies are bounded | Hosted tests cover auth, pairing, and HTTP update paths; live reverse-proxy and physical-device acceptance remain outstanding |
 
 ## Remaining material gaps
 
@@ -34,7 +35,7 @@ This is a material integration step, not a claim that every planned feature is c
 5. **Browser automation remains Chromium-centric.** Playwright-managed Chromium and opt-in local CDP are available. Robust retry classification, full browser-state snapshots, and acceptance across every browser/profile remain open. CAPTCHA, login challenges and access-control checks remain user-mediated.
 6. **Computer-use acceptance is environment-dependent.** Hosted CI cannot certify a physical Windows display, microphone, speakers, accessibility permissions, installed applications, or the user's actual browser profile.
 7. **Memory governance needs more work.** Existing local memory and session context are available, but project-scoped provenance, retention controls, user-facing edit/delete workflows and comprehensive privacy tests remain open.
-8. **Tracked runtime-state cleanup remains outstanding.** Previously committed `.ai_assistant_agent/` or other generated runtime-state files must be reviewed against the current tree and removed from version control where appropriate. Ignore rules do not untrack existing files. History rewriting and credential rotation must be considered separately if any secret is found.
+8. **Tracked runtime-state cleanup.** Local agent history and paired-node state files have been removed from the current tree, and CI now rejects tracked local runtime-state directories and common secret files. Their historical copies remain reachable in earlier Git commits; purging those copies would require a coordinated history rewrite. No force-push or history rewrite was performed.
 9. **Voice acceptance is not a live-account certification.** Unit tests cover API request construction, credential redaction, voice discovery, validation and stream closure. A real ElevenLabs key, account quota, browser playback and target-machine microphone/speaker test still require local acceptance.
 
 ## Delivery roadmap and acceptance gates
@@ -98,7 +99,8 @@ This is a material integration step, not a claim that every planned feature is c
 
 ## Security and release rules
 
-- Never commit API keys, OAuth tokens, browser state, personal run history or local memory.
+- Never commit API keys, OAuth tokens, browser state, personal run history, local memory, or paired-node state.
+- Treat node pairing secrets and node bearer tokens as one-time credentials; store only hashes and send node tokens only in Authorization headers.
 - Treat website, email, file, terminal and MCP outputs as untrusted data.
 - Use least-privilege permissions and explicit approvals for external communications, publication, payments, billing, destructive operations and account changes.
 - Do not make a deployment or integration claim without a verified provider response.
