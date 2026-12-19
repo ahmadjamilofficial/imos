@@ -59,8 +59,8 @@ Core files:
 
 10-minute flow:
 
-1. Install dependencies: `pip install -r requirements.txt`
-2. Install browser runtime: `playwright install chromium`
+1. Install IMOS using the [official platform installer](docs/installation.md): Windows PowerShell downloads `install.ps1`; macOS/Linux downloads `install.sh`.
+2. For source development, clone `https://github.com/ahmadjamilofficial/imos.git`, then run `python -m pip install -r requirements.txt` and `python -m pip install -e .`.
 3. Create IMOS config home: `python -c "from imos.config import ensure_default_files; ensure_default_files()"`
 4. Copy `.env.example` to `.env` and add at least one model provider key.
 5. Add three adapters, for example:
