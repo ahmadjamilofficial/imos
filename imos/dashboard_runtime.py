@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import re
 import threading
 import uuid
+from datetime import datetime, timezone
 from typing import Any
 
 from imos.runtime_factory import build_runtime
@@ -47,7 +49,7 @@ class ApprovalManager:
             "capability": str(capability)[:160],
             "reason": str(reason)[:1000],
             "arguments": _redact(arguments),
-            "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+            "created_at": datetime.now(timezone.utc).isoformat(),
             "event": event,
             "approved": False,
             "resolved": False,
@@ -122,10 +124,14 @@ class DashboardRuntimeService:
         finally:
             adapters = self._runtime.orchestrator.registry.get_all()
             async def disconnect_all() -> None:
-                await asyncio.gather(
-                    *(adapter.disconnect() for adapter in adapters if hasattr(adapter, "disconnect")),
-                    return_exceptions=True,
-                )
+                async def disconnect(adapter: Any) -> None:
+                    try:
+                        result = adapter.disconnect()
+                        if inspect.isawaitable(result):
+                            await result
+                    except Exception:
+                        return
+                await asyncio.gather(*(disconnect(adapter) for adapter in adapters))
             loop.run_until_complete(disconnect_all())
             loop.close()
 
