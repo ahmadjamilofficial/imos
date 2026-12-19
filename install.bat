@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 title IMOS Installer
-set "IMOS_INSTALLER_URL=https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1"
+set "IMOS_INSTALLER_URL=https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1?cache=%RANDOM%%RANDOM%"
 set "IMOS_INSTALLER_FILE=%TEMP%\imos-install-%RANDOM%-%RANDOM%.ps1"
 echo.
 echo   IMOS INSTALLER
