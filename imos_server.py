@@ -56,7 +56,6 @@ from imos.hub import (
 from imos.runtime import IMOSRuntime
 from imos.dashboard_runtime import DashboardRuntimeService
 from imos.ui import get_ui_config, save_ui_config, setup_terminal_io
-from imos.voice_loop import configure_tts, get_voice_status, speak, start_voice_loop
 from imos.elevenlabs_voice import ElevenLabsVoice, VOICE_SECRET_FIELD
 
 setup_terminal_io()
@@ -740,6 +739,7 @@ def api_voice_config():
     settings = save_voice_settings(
         enabled=enabled, voice=voice, rate=rate, wake_words=wake_words,
         provider="elevenlabs", model=model,
+        continuous_listening=bool(body.get("continuous_listening", False)),
     )
     return jsonify({"ok": True, "settings": settings, "status": ElevenLabsVoice().status(voice)})
 
@@ -811,13 +811,25 @@ def api_voice_listen():
 @app.route("/api/speak", methods=["POST"])
 def api_speak():
     body = request.get_json(force=True, silent=True) or {}
-    text = str(body.get("text", "")).strip()
-    if not text:
-        return jsonify({"ok": False, "error": "text is required"})
     settings = get_voice_settings()
-    configure_tts(voice=settings["voice"], rate=settings["rate"])
-    speak(text)
-    return jsonify({"ok": True, "spoken": text, "voice": settings["voice"], "rate": settings["rate"]})
+    if not settings["enabled"]:
+        return jsonify({"ok": False, "error": "Voice output is disabled in settings."}), 409
+    try:
+        provider = ElevenLabsVoice()
+        upstream = provider.open_speech_stream(
+            str(body.get("text", "")).strip(),
+            voice_id=settings["voice"],
+            model_id=settings["model"],
+        )
+        return Response(
+            stream_with_context(provider.iter_audio(upstream)),
+            mimetype="audio/mpeg",
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 502
 
 
 # ---------------------------------------------------------------------------
@@ -992,43 +1004,23 @@ def startup(open_browser: bool = True, port: int = 5000):
     print(f"[IMOS] Starting up — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"[IMOS] Workspace: {WORKSPACE}")
     voice_settings = get_voice_settings()
-    configure_tts(voice=voice_settings["voice"], rate=voice_settings["rate"])
+    voice_status = ElevenLabsVoice().status(voice_settings["voice"])
+    if voice_status["available"]:
+        print(f"[IMOS] Dynamic voice: ready ({voice_settings['provider']})")
+    else:
+        print("[IMOS] Dynamic voice: configure an ElevenLabs API key in the dashboard Voice panel")
 
     skills = _skill_registry.load_all()
     print(f"[IMOS] Loaded {len(skills)} skills: {', '.join(s.name for s in skills)}")
-
     _test_apis()
 
-    try:
-        from imos.voice_loop import get_tts
-        tts = get_tts()
-        time.sleep(0.5)
-        if tts.available:
-            print("[IMOS] Voice engine: OK (pyttsx3)")
-        else:
-            print("[IMOS] Voice engine: unavailable")
-    except Exception as exc:
-        print(f"[IMOS] Voice engine: FAILED — {exc}")
-
-    try:
-        if voice_settings.get("enabled", True):
-            start_voice_loop(_voice_command_handler)
-            print("[IMOS] Voice loop: started (listening for 'IMOS' or 'Hey IMOS')")
-        else:
-            print("[IMOS] Voice loop: disabled in settings")
-    except Exception as exc:
-        print(f"[IMOS] Voice loop: FAILED — {exc}")
+    if voice_settings.get("continuous_listening", False):
+        print("[IMOS] Continuous microphone listening is not enabled in this dashboard build; use click-to-talk.")
+    else:
+        print("[IMOS] Microphone is idle until the user activates click-to-talk.")
 
     print(f"\n[IMOS] Starting Flask server on http://localhost:{port}")
     print(f"[IMOS] Dashboard: http://localhost:{port}\n")
-
-    def _speak_startup():
-        time.sleep(2)
-        greeting = _get_greeting()
-        speak(f"IMOS online. All systems operational. {greeting}, sir.")
-
-    if voice_settings.get("enabled", True):
-        threading.Thread(target=_speak_startup, daemon=True).start()
 
     if open_browser:
         def _open_browser():
