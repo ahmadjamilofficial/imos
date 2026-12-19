@@ -58,6 +58,11 @@ class BaseMessagingAdapter(IMOSAdapter):
                 )
             elif action == "fetch_messages":
                 output = await self.fetch_messages()
+            elif action in {"search_messages", "get_message", "reply_to_message"}:
+                handler = getattr(self, action, None)
+                if not callable(handler):
+                    raise ValueError(f"Unsupported messaging action: {action}")
+                output = await handler(**params)
             elif action == "webhook_event":
                 output = await self.handle_incoming_event(task.metadata)
             elif action == "send_message":
