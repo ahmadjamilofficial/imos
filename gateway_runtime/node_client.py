@@ -84,13 +84,22 @@ def render_node_client_html() -> str:
     <pre id="updateOutput">No updates pushed yet.</pre>
   </div>
   <script>
-    async function post(url, body) {
+    // Keep the bearer token in page memory only; do not persist it in localStorage.
+    let nodeToken = "";
+    async function post(url, body, authenticated = false) {
+      const headers = {"Content-Type":"application/json"};
+      if (authenticated) {
+        if (!nodeToken) throw new Error("Register this node before sending updates.");
+        headers["Authorization"] = "Bearer " + nodeToken;
+      }
       const res = await fetch(url, {
         method: "POST",
-        headers: {"Content-Type":"application/json"},
+        headers,
         body: JSON.stringify(body)
       });
-      return await res.json();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
     }
     async function createPair() {
       const out = await post("/api/node/pair", {label: document.getElementById("pairLabel").value.trim() || "phone"});
@@ -105,21 +114,26 @@ def render_node_client_html() -> str:
         node_name: document.getElementById("nodeName").value.trim() || "Mobile Browser",
         platform: document.getElementById("platform").value.trim() || "mobile-web"
       });
-      document.getElementById("registerOutput").textContent = JSON.stringify(out, null, 2);
+      nodeToken = out.node_token || "";
+      document.getElementById("registerOutput").textContent = JSON.stringify({
+        node_id: out.node_id || "",
+        paired: Boolean(nodeToken),
+        token_status: nodeToken ? "issued in memory" : "missing"
+      }, null, 2);
       document.getElementById("nodeId").value = out.node_id || "";
     }
     async function pushScreen() {
       const out = await post("/api/node/screen", {
         node_id: document.getElementById("nodeId").value.trim(),
         screen: document.getElementById("screenPayload").value
-      });
+      }, true);
       document.getElementById("updateOutput").textContent = JSON.stringify(out, null, 2);
     }
     async function pushCamera() {
       const out = await post("/api/node/camera", {
         node_id: document.getElementById("nodeId").value.trim(),
         camera: document.getElementById("cameraPayload").value
-      });
+      }, true);
       document.getElementById("updateOutput").textContent = JSON.stringify(out, null, 2);
     }
     async function pushLocation() {
@@ -128,7 +142,7 @@ def render_node_client_html() -> str:
       const out = await post("/api/node/location", {
         node_id: document.getElementById("nodeId").value.trim(),
         location
-      });
+      }, true);
       document.getElementById("updateOutput").textContent = JSON.stringify(out, null, 2);
     }
   </script>
