@@ -126,6 +126,9 @@ class AdapterRegistry:
             return None
 
         adapter_config = dict(config)
+        nested_config = adapter_config.pop("config", {})
+        if isinstance(nested_config, dict):
+            adapter_config.update(nested_config)
         adapter_config.update(get_adapter_config(config["name"]))
         if adapter_config.get("adapter_type") == "model" and (adapter_config.get("api_key_env") or adapter_config.get("keyring_name")):
             from imos.model_providers import resolve_model_secret
