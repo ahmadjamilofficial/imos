@@ -1,12 +1,12 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 title IMOS Installer
 
 rem Keep the legacy .cmd entry point aligned with the maintained Windows installer.
 set "LOCAL_INSTALLER=%~dp0install.bat"
 if exist "%LOCAL_INSTALLER%" (
     call "%LOCAL_INSTALLER%" %*
-    exit /b %ERRORLEVEL%
+    exit /b !ERRORLEVEL!
 )
 
 set "INSTALLER=%TEMP%\imos-install-%RANDOM%-%RANDOM%.bat"
@@ -16,6 +16,6 @@ if errorlevel 1 (
     exit /b 1
 )
 call "%INSTALLER%" %*
-set "RESULT=%ERRORLEVEL%"
+set "RESULT=!ERRORLEVEL!"
 del "%INSTALLER%" >nul 2>nul
-exit /b %RESULT%
+exit /b !RESULT!
