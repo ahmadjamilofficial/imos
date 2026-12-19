@@ -1356,6 +1356,7 @@ function stopVoice() {
   if (voiceAudio) {
     voiceAudio.pause();
     voiceAudio.currentTime = 0;
+    voiceAudio.remove();
     voiceAudio = null;
   }
   if (voiceAudioUrl) {
@@ -1389,9 +1390,15 @@ async function playVoiceText(text) {
   if (!blob.size) throw new Error('ElevenLabs returned an empty audio response.');
   voiceAudioUrl = URL.createObjectURL(blob);
   voiceAudio = new Audio(voiceAudioUrl);
+  voiceAudio.controls = true;
+  voiceAudio.style.width = '100%';
+  voiceAudio.style.maxWidth = '500px';
+  const voiceHost = document.querySelector('#panel-voice .voice-wrap');
+  if (voiceHost) voiceHost.appendChild(voiceAudio);
   voiceAudio.onended = () => {
     if (voiceAudioUrl) URL.revokeObjectURL(voiceAudioUrl);
     voiceAudioUrl = null;
+    voiceAudio?.remove();
     voiceAudio = null;
     document.getElementById('voice-status-text').textContent = 'Ready';
   };
