@@ -111,3 +111,21 @@ def test_node_payload_sizes_are_bounded(tmp_path: Path):
         store.update_screen(node["node_id"], "x" * (5 * 1024 * 1024 + 1), node["node_token"])
     with pytest.raises(ValueError, match="16 KiB"):
         store.update_location(node["node_id"], {"data": "x" * (17 * 1024)}, node["node_token"])
+
+
+def test_pairing_limit_is_enforced_without_evicting_existing_code(tmp_path: Path):
+    store = NodePairingStore(tmp_path / "nodes.json", max_pending_pairs=1)
+    first = store.create_pairing("first")
+    with pytest.raises(RuntimeError, match="too many pending"):
+        store.create_pairing("second")
+    pending = store.load()["pending_pairs"]
+    assert len(pending) == 1
+    assert pending[0]["pair_code_hash"] == store._hash(first["pair_code"])
+
+
+def test_legacy_pair_ttl_constructor_alias_remains_supported(tmp_path: Path, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(pairing_module.time, "time", lambda: now[0])
+    store = NodePairingStore(tmp_path / "nodes.json", pair_ttl_seconds=30)
+    pairing = store.create_pairing("legacy-config")
+    assert float(pairing["expires_at"]) == 1030.0
