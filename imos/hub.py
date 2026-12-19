@@ -808,6 +808,99 @@ def _field_env_key(provider: str, field: dict[str, Any]) -> str:
     return field.get("env_key") or f"IMOS_{_slug(provider)}_{_slug(field['key'])}"
 
 
+def runtime_adapter_configs() -> list[dict[str, Any]]:
+    """Resolve supported hub connections into in-process adapter configs.
+
+    Secret values are read only for adapter initialization and are never returned
+    by the public connection-list API.
+    """
+    cfg = _config_root()
+    env = _read_env()
+    raw_connections = [
+        row for row in cfg.get("automation", {}).get("connections", [])
+        if isinstance(row, dict)
+    ]
+    counts: dict[str, int] = {}
+    for row in raw_connections:
+        provider = str(row.get("provider", "")).strip().lower()
+        counts[provider] = counts.get(provider, 0) + 1
+
+    resolved: list[dict[str, Any]] = []
+    for row in raw_connections:
+        provider = str(row.get("provider", "")).strip().lower()
+        entry = _find_catalog_entry(provider)
+        if entry is None:
+            continue
+        values = dict(row.get("values", {}) or {})
+        complete = True
+        for field in entry.get("fields", []):
+            key = field["key"]
+            if field.get("secret"):
+                value = env.get(_field_env_key(provider, field), "")
+            else:
+                value = values.get(key, field.get("default", ""))
+            values[key] = value
+            if field.get("required") and not str(value or "").strip():
+                complete = False
+        if not complete:
+            continue
+
+        connection_name = _slug(str(row.get("name") or provider)).lower()
+        if counts.get(provider, 0) > 1:
+            connection_name = f"{connection_name}_{str(row.get('id', ''))[:8]}"
+        name = connection_name or provider
+        if provider == "gmail":
+            adapter = {
+                "name": name,
+                "adapter_type": "messaging",
+                "provider": "email",
+                "module": "imos.adapters.messaging.email_adapter",
+                "class_name": "EmailAdapter",
+                "config": {
+                    "EMAIL_ADDRESS": values.get("email", ""),
+                    "EMAIL_PASSWORD": values.get("app_password", ""),
+                    "EMAIL_SMTP_SERVER": values.get("smtp_server", "smtp.gmail.com"),
+                    "EMAIL_SMTP_PORT": 587,
+                    "EMAIL_IMAP_SERVER": "imap.gmail.com",
+                    "EMAIL_IMAP_PORT": 993,
+                },
+            }
+        elif provider == "outlook":
+            adapter = {
+                "name": name,
+                "adapter_type": "messaging",
+                "provider": "email",
+                "module": "imos.adapters.messaging.email_adapter",
+                "class_name": "EmailAdapter",
+                "config": {
+                    "EMAIL_ADDRESS": values.get("email", ""),
+                    "EMAIL_PASSWORD": values.get("password", ""),
+                    "EMAIL_SMTP_SERVER": values.get("smtp_server", "smtp.office365.com"),
+                    "EMAIL_SMTP_PORT": 587,
+                    "EMAIL_IMAP_SERVER": "outlook.office365.com",
+                    "EMAIL_IMAP_PORT": 993,
+                },
+            }
+        elif provider == "github":
+            adapter = {
+                "name": name,
+                "adapter_type": "vcs",
+                "provider": "github",
+                "module": "imos.adapters.vcs.github_adapter",
+                "class_name": "GithubAdapter",
+                "config": {
+                    "GITHUB_TOKEN": values.get("token", ""),
+                    "GITHUB_USERNAME": values.get("username", ""),
+                },
+            }
+        else:
+            continue
+
+        adapter["auto_connect"] = True
+        resolved.append(adapter)
+    return resolved
+
+
 def list_connections() -> list[dict[str, Any]]:
     cfg = _config_root()
     env = _read_env()
