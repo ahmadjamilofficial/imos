@@ -93,6 +93,7 @@ Do not commit API keys, browser state, session data, or local runtime files. Sto
 ## Documentation
 
 - [Agentic runtime, supported providers, approvals, MCP, and session recovery](docs/agentic-runtime.md)
+- [Dynamic ElevenLabs voice setup and API](docs/voice.md)
 - [Architecture and integration notes](IMOS_README.md)
 - [CI workflow](.github/workflows/ci.yml)
 - [Windows smoke workflow](.github/workflows/windows-smoke.yml)
@@ -110,4 +111,5 @@ Do not commit API keys, browser state, session data, or local runtime files. Sto
 - [Memory architecture](docs/memory-architecture.md) — user memories, session context and task journal.
 - [Security](docs/security.md) — credentials, permissions and untrusted integrations.
 - [Troubleshooting](docs/troubleshooting.md) — model, MCP, browser and desktop diagnostics.
+- [Dynamic voice](docs/voice.md) — account voice discovery, generated speech, API-key storage and troubleshooting.
 - [Development](docs/development.md) — tests, packaging and engineering workflow.
