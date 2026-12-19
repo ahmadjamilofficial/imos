@@ -748,8 +748,8 @@ def api_voice_config():
 def api_voice_credentials_set():
     body = request.get_json(force=True, silent=True) or {}
     api_key = str(body.get("api_key", "")).strip()
-    if not api_key:
-        return jsonify({"ok": False, "error": "api_key is required"}), 400
+    if not api_key or len(api_key) > 512:
+        return jsonify({"ok": False, "error": "api_key is required and must be at most 512 characters"}), 400
     _write_secret("voice", VOICE_SECRET_FIELD, api_key)
     return jsonify({"ok": True, "configured": bool(ElevenLabsVoice().api_key())})
 
