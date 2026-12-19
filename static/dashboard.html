@@ -1402,8 +1402,13 @@ async function playVoiceText(text) {
     voiceAudio = null;
     document.getElementById('voice-status-text').textContent = 'Ready';
   };
-  await voiceAudio.play();
-  document.getElementById('voice-status-text').textContent = 'Speaking with ElevenLabs';
+  try {
+    await voiceAudio.play();
+    document.getElementById('voice-status-text').textContent = 'Speaking with ElevenLabs';
+  } catch (e) {
+    document.getElementById('voice-status-text').textContent = 'Audio ready — press play in the audio controls.';
+    throw e;
+  }
 }
 
 async function speakText() {
