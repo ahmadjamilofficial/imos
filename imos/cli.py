@@ -261,17 +261,27 @@ def _request_action_approval(capability: str, reason: str, arguments: dict[str, 
 
 
 def _interactive_shell(session_name: str, beast_mode: bool = False) -> None:
+    from imos.terminal_ui import assistant, banner, loader, read_user_input, user_echo
+
     async def _run() -> None:
-        runtime = await _build_runtime()
+        with loader("Warming up the IMOS runtime", success="Runtime ready"):
+            runtime = await _build_runtime()
         session_id = runtime.ensure_session(session_name)
-        click.echo(f"IMOS session: {session_name} ({session_id})")
-        click.echo("Type `exit` or `quit` to stop.")
+        banner(session_id=session_id)
         while True:
-            prompt = click.prompt("imos", prompt_suffix="> ", type=str)
+            try:
+                prompt = read_user_input()
+            except (EOFError, KeyboardInterrupt):
+                click.echo("\\n[session closed]")
+                break
             if prompt.strip().lower() in {"exit", "quit"}:
                 break
-            result = await runtime.run_turn(prompt, session_id=session_id, session_name=session_name, context={"beast_mode": beast_mode, "_request_confirmation": _request_action_approval})
-            click.echo(result.final_response)
+            if not prompt:
+                continue
+            user_echo(prompt)
+            with loader("Thinking through your request"):
+                result = await runtime.run_turn(prompt, session_id=session_id, session_name=session_name, context={"beast_mode": beast_mode, "_request_confirmation": _request_action_approval})
+            assistant(result.final_response)
 
     asyncio.run(_run())
 
@@ -1460,6 +1470,9 @@ def palette_set(shell_palette: str | None, dashboard_palette: str | None) -> Non
 
 
 def main(argv: list[str] | None = None) -> None:
+    from imos.terminal_ui import install_click_theme
+
+    install_click_theme()
     cli.main(args=argv, prog_name="imos", standalone_mode=False)
 
 
