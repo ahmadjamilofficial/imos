@@ -67,6 +67,10 @@ jobs:
         run: |
           $launcher = Join-Path $env:LOCALAPPDATA "IMOS-bin\imos.cmd"
           if (-not (Test-Path $launcher)) { throw "Launcher was not created: $launcher" }
+          $clear = Join-Path $env:LOCALAPPDATA "IMOS-bin\clear.cmd"
+          if (-not (Test-Path $clear)) { throw "clear alias was not created: $clear" }
+          cmd.exe /c $clear
+          if ($LASTEXITCODE -ne 0) { throw "clear alias failed" }
           & $launcher --help
           if ($LASTEXITCODE -ne 0) { throw "imos --help failed" }
           & $launcher mcp --help
