@@ -8,7 +8,7 @@ The loop currently exposes:
 - Local operating-system capabilities from `OsControlAdapter`, including file operations, shell commands, process inspection/launch, system information, desktop keyboard/mouse input, screenshots, and selected system-management operations.
 - Local browser capabilities from `BrowserAdapter`, including navigation, page inspection, clicks, form filling, screenshots, downloads, and uploads.
 - Explicit native tools from connected VCS adapters: repository/file/branch/commit/issue/PR inspection and selected write operations. Repository writes, merges, workflow dispatches, and other state-changing GitHub actions require separate user approval. Repository deletion is not exposed as an agent tool.
-- Explicit native tools from connected messaging adapters: message retrieval and message sending. External message sending requires separate user approval. The current email adapter remains a limited SMTP/IMAP connector, not a full OAuth-backed Gmail thread-management implementation.
+- Explicit native tools from connected messaging adapters: inbox search, individual email reads, message retrieval, direct sends, and replies to an existing message. All outbound messages and replies require separate user approval. The email adapter uses configured IMAP/SMTP credentials and is not a full OAuth-backed Gmail integration.
 - Additional third-party tools discovered through configured MCP servers, subject to MCP trust annotations and approval checks.
 - Recent user/assistant messages from the current IMOS session.
 
