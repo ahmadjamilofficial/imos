@@ -24,7 +24,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from dotenv import load_dotenv
 load_dotenv(PROJECT_ROOT / ".env")
 
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory, stream_with_context
 from flask_cors import CORS
 
 from config.config import get_model_config, load_config
@@ -50,10 +50,13 @@ from imos.hub import (
     upsert_connection,
     upsert_workflow,
     delete_connection,
+    _delete_secret,
+    _write_secret,
 )
 from imos.runtime import IMOSRuntime
 from imos.ui import get_ui_config, save_ui_config, setup_terminal_io
 from imos.voice_loop import configure_tts, get_voice_status, speak, start_voice_loop
+from imos.elevenlabs_voice import ElevenLabsVoice, VOICE_SECRET_FIELD
 
 setup_terminal_io()
 
@@ -728,7 +731,8 @@ def api_config_env_get():
 @app.route("/api/voice/status", methods=["GET"])
 def api_voice_status():
     settings = get_voice_settings()
-    status = get_voice_status()
+    status = ElevenLabsVoice().status(settings["voice"])
+    status["mic_available"] = None
     return jsonify({"ok": True, "settings": settings, "status": status})
 
 
@@ -736,12 +740,65 @@ def api_voice_status():
 def api_voice_config():
     body = request.get_json(force=True, silent=True) or {}
     enabled = bool(body.get("enabled", True))
-    voice = str(body.get("voice", "jarvis")).strip() or "jarvis"
+    voice = str(body.get("voice", "21m00Tcm4TlvDq8ikWAM")).strip()
     rate = int(body.get("rate", 175) or 175)
+    model = str(body.get("model", "eleven_multilingual_v2")).strip()
     wake_words = body.get("wake_words") or ["imos", "hey imos"]
-    settings = save_voice_settings(enabled=enabled, voice=voice, rate=rate, wake_words=wake_words)
-    configure_tts(voice=voice, rate=rate)
-    return jsonify({"ok": True, "settings": settings, "status": get_voice_status()})
+    settings = save_voice_settings(
+        enabled=enabled, voice=voice, rate=rate, wake_words=wake_words,
+        provider="elevenlabs", model=model,
+    )
+    return jsonify({"ok": True, "settings": settings, "status": ElevenLabsVoice().status(voice)})
+
+
+@app.route("/api/voice/credentials", methods=["POST"])
+def api_voice_credentials_set():
+    body = request.get_json(force=True, silent=True) or {}
+    api_key = str(body.get("api_key", "")).strip()
+    if not api_key:
+        return jsonify({"ok": False, "error": "api_key is required"}), 400
+    _write_secret("voice", VOICE_SECRET_FIELD, api_key)
+    return jsonify({"ok": True, "configured": bool(ElevenLabsVoice().api_key())})
+
+
+@app.route("/api/voice/credentials", methods=["DELETE"])
+def api_voice_credentials_delete():
+    _delete_secret("voice", VOICE_SECRET_FIELD)
+    return jsonify({"ok": True, "configured": False})
+
+
+@app.route("/api/voice/voices", methods=["GET"])
+def api_voice_voices():
+    try:
+        voices = ElevenLabsVoice().list_voices()
+        return jsonify({"ok": True, "items": voices})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc), "items": []}), 502
+
+
+@app.route("/api/voice/synthesize", methods=["POST"])
+def api_voice_synthesize():
+    body = request.get_json(force=True, silent=True) or {}
+    text = str(body.get("text", "")).strip()
+    settings = get_voice_settings()
+    if not settings["enabled"]:
+        return jsonify({"ok": False, "error": "Voice output is disabled in settings."}), 409
+    try:
+        provider = ElevenLabsVoice()
+        upstream = provider.open_speech_stream(text, voice_id=settings["voice"], model_id=settings["model"])
+        return Response(
+            stream_with_context(provider.iter_audio(upstream)),
+            mimetype="audio/mpeg",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Disposition": "inline; filename=imos-response.mp3",
+            },
+        )
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 502
 
 
 @app.route("/api/voice/listen", methods=["POST"])
