@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $RepoUrl = "https://github.com/ahmadjamilofficial/imos.git"
 $ArchiveUrl = "https://github.com/ahmadjamilofficial/imos/archive/refs/heads/main.zip"
-$BinDir = Join-Path $env:LOCALAPPDATA "IMOS\bin"
+$BinDir = Join-Path $env:LOCALAPPDATA "IMOS-bin"
 $Esc = [char]27
 $Orange = "$Esc[38;5;208m"
 $Green = "$Esc[38;5;82m"
@@ -184,12 +184,11 @@ try {
         & $venvPython -m imos.cli status
         if ($LASTEXITCODE -ne 0) { throw "Runtime status check failed." }
     }
-    if (-not $SkipWakeAutostart) {
-        Step "Installing wake listener startup entry" {
-            & $venvPython -m imos.cli wake install
-            if ($LASTEXITCODE -ne 0) { throw "Wake startup installation failed." }
-        }
-    } else { Say "Skipping wake listener startup entry." $Muted }
+    Step "Checking generated imos launcher" {
+        & $launcher --help
+        if ($LASTEXITCODE -ne 0) { throw "Generated launcher check failed." }
+    }
+    Say "The microphone wake listener is not enabled automatically. This preserves microphone privacy; it can be configured separately if explicitly desired." $Muted
 
     Step "Installing MCP integration" {
         & $venvPython -m imos.cli mcp install
