@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Any, Iterator
 
 import requests
@@ -75,7 +76,7 @@ class ElevenLabsVoice:
         if len(clean_text) > 5000:
             raise ValueError("Text exceeds the 5,000-character speech limit.")
         selected_voice = str(voice_id or "").strip()
-        if not selected_voice or len(selected_voice) > 128:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", selected_voice):
             raise ValueError("A valid ElevenLabs voice ID is required.")
         selected_model = str(model_id or DEFAULT_MODEL_ID).strip()
         if selected_model not in {"eleven_multilingual_v2", "eleven_turbo_v2_5"}:
