@@ -66,6 +66,7 @@ imos chat --session my-project
 - [Memory architecture](docs/memory-architecture.md) — session context and saved memories.
 - [Skills](docs/skills.md) — installing and reviewing local skills.
 - [Security](docs/security.md) — credentials, approvals and untrusted integrations.
+- [Gateway security](docs/gateway-security.md) — session authentication, paired-node tokens and request limits.
 - [Dynamic voice](docs/voice.md) — ElevenLabs dashboard voice configuration and troubleshooting.
 - [Troubleshooting](docs/troubleshooting.md) — model, MCP, browser and desktop diagnostics.
 - [Development](docs/development.md) — tests, packaging and engineering workflow.
