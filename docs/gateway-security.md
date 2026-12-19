@@ -22,4 +22,4 @@ Callback email fields are ignored unless the email is present in the verified Cl
 - Node payloads and notification history are bounded.
 - Revoking a node removes its token hash, immediately invalidating the credential.
 
-The browser node client keeps the node token in page memory only and sends it as a bearer token. It does not persist the token in localStorage. The current repository still needs authenticated HTTP route wiring for the browser node client; the storage and authorization contract is implemented, but the mobile HTTP API is not yet complete.
+The browser node client keeps the node token in page memory only and sends it exclusively in the `Authorization: Bearer` header. The dashboard's screen, camera, and location routes validate that token against the paired node before accepting updates. Those routes are independently authenticated by the node token, so a paired client does not need to reuse the dashboard user's session cookie. Pair creation and node registration remain protected by dashboard authentication when authentication is enabled. Request bodies are size-bounded before parsing.
