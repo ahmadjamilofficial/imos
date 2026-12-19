@@ -1037,4 +1037,4 @@ if __name__ == "__main__":
     no_browser = "--no-browser" in sys.argv
     port = int(load_config().get("dashboard", {}).get("port", 5000))
     startup(open_browser=not no_browser, port=port)
-    app.run(host="0.0.0.0", port=port, debug=False, threaded=True)
+    app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
