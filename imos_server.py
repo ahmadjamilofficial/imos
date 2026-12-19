@@ -544,86 +544,46 @@ def api_chat():
 def api_chat_stream():
     body = request.get_json(force=True, silent=True) or {}
     user_text = str(body.get("text", "")).strip()
-    session_key = str(body.get("session_id", "")).strip() or "imos-default"
-
+    requested_session = str(body.get("session_id", "")).strip() or None
     if not user_text:
-        return jsonify({"ok": False, "error": "text is required"})
-
-    model_config = get_model_config()
-    session = _sessions.get_or_create(
-        session_key=session_key, channel="dashboard", user_id="operator", title="IMOS Chat"
-    )
-    try:
-        history = _sessions.history(session, limit=20)
-    except Exception:
-        history = []
-
-    token_buffer = []
+        return jsonify({"ok": False, "error": "text is required"}), 400
 
     def generate():
-        def on_delta(token: str):
-            token_buffer.append(token)
-            payload = json.dumps({"type": "token", "token": token}, ensure_ascii=False)
-            # We can't yield from callback directly; push to queue
-            delta_q.put(payload)
-
-        delta_q: queue.Queue = queue.Queue()
-        result_holder = {}
+        result_queue: queue.Queue = queue.Queue(maxsize=1)
 
         def run_in_thread():
             try:
-                result = _runtime.run(
-                    user_text=user_text,
-                    session_history=history,
-                    session_id=session.session_id,
-                    workspace=str(WORKSPACE),
-                    model_config=model_config,
-                    on_text_delta=on_delta,
-                    return_meta=True,
-                )
-                result_holder["result"] = result
+                result_queue.put(("result", _agent_runtime.run_turn(
+                    user_text,
+                    session_id=requested_session,
+                    session_name="dashboard-default",
+                )))
             except Exception as exc:
-                result_holder["error"] = str(exc)
-            finally:
-                delta_q.put(None)  # sentinel
+                result_queue.put(("error", str(exc)))
 
-        t = threading.Thread(target=run_in_thread, daemon=True)
-        t.start()
+        worker = threading.Thread(target=run_in_thread, daemon=True, name="imos-dashboard-chat")
+        worker.start()
+        yield "data: " + json.dumps({"type": "status", "status": "running"}) + "\\n\\n"
+        kind, payload = result_queue.get()
+        if kind == "error":
+            error_payload = json.dumps({"type": "error", "error": payload}, ensure_ascii=False)
+            yield f"data: {error_payload}\\n\\n"
+            return
 
-        full_text = []
-        while True:
-            item = delta_q.get()
-            if item is None:
-                break
-            full_text.append(json.loads(item)["token"])
-            yield f"data: {item}\n\n"
-
-        # Final message
-        result = result_holder.get("result", {})
-        error = result_holder.get("error")
-        if error:
-            final_text = f"IMOS error: {error}"
-        elif isinstance(result, dict):
-            final_text = result.get("text", "".join(full_text))
-            usage = result.get("usage", {})
-        else:
-            final_text = str(result) if result else "".join(full_text)
-            usage = {}
-
-        # Save session
-        try:
-            _sessions.append_message(session, "user", user_text)
-            _sessions.append_message(session, "assistant", final_text)
-        except Exception:
-            pass
-
+        response_text = payload.final_response or ""
+        session_id = payload.metadata.get("session", {}).get("id") or requested_session
+        task_id = payload.metadata.get("task_id")
+        for offset in range(0, len(response_text), 96):
+            token_payload = json.dumps({"type": "token", "token": response_text[offset:offset + 96]}, ensure_ascii=False)
+            yield f"data: {token_payload}\\n\\n"
         done_payload = json.dumps({
             "type": "done",
-            "text": final_text,
-            "session_id": session_key,
-            "usage": usage if isinstance(usage, dict) else {},
+            "text": response_text,
+            "session_id": session_id,
+            "task_id": task_id,
+            "completed": payload.metadata.get("completed", True),
         }, ensure_ascii=False)
-        yield f"data: {done_payload}\n\n"
+        yield f"data: {done_payload}\\n\\n"
 
     return Response(
         generate(),
