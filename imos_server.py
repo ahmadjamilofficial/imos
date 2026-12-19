@@ -54,6 +54,7 @@ from imos.hub import (
     _write_secret,
 )
 from imos.runtime import IMOSRuntime
+from imos.dashboard_runtime import DashboardRuntimeService
 from imos.ui import get_ui_config, save_ui_config, setup_terminal_io
 from imos.voice_loop import configure_tts, get_voice_status, speak, start_voice_loop
 from imos.elevenlabs_voice import ElevenLabsVoice, VOICE_SECRET_FIELD
@@ -100,6 +101,7 @@ _runtime = IMOSRuntime(
     task_manager=_tasks,
     cost_tracker=_cost,
 )
+_agent_runtime = DashboardRuntimeService()
 
 # ---------------------------------------------------------------------------
 # SSE event queue
@@ -320,8 +322,64 @@ def api_audit():
 
 @app.route("/api/tasks")
 def api_tasks():
-    items = _tasks.list(limit=100)
-    return jsonify({"ok": True, "items": items})
+    try:
+        rows = _agent_runtime.list_tasks(limit=100)
+        items = []
+        for row in rows:
+            progress = row.get("progress", []) or []
+            plan = [
+                {"agent": str(step)[:120], "status": "completed"}
+                for step in progress if isinstance(step, str)
+            ]
+            items.append({
+                "task_id": row.get("task_id"),
+                "objective": "Task " + str(row.get("task_id", ""))[:8],
+                "status": row.get("status", "unknown"),
+                "active_agent": "IMOS AgentLoop" if row.get("status") == "running" else "",
+                "attempts": len(progress),
+                "updated_at": row.get("updated_at"),
+                "plan": plan[-20:],
+                "progress": progress[-20:],
+                "error": row.get("error"),
+            })
+        return jsonify({"ok": True, "items": items})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc), "items": []}), 503
+
+
+@app.route("/api/tasks/<task_id>/cancel", methods=["POST"])
+def api_task_cancel(task_id: str):
+    try:
+        if not _agent_runtime.cancel_task(task_id):
+            return jsonify({"ok": False, "error": "Task is not running or was not found."}), 404
+        return jsonify({"ok": True, "task_id": task_id, "status": "cancellation_requested"})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@app.route("/api/tasks/<task_id>/resume", methods=["POST"])
+def api_task_resume(task_id: str):
+    try:
+        result = _agent_runtime.resume_task(task_id)
+        return jsonify({"ok": True, "task_id": result.metadata.get("task_id"), "response": result.final_response})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/approvals", methods=["GET"])
+def api_approvals():
+    return jsonify({"ok": True, "items": _agent_runtime.approvals.list_pending()})
+
+
+@app.route("/api/approvals/<approval_id>", methods=["POST"])
+def api_approval_resolve(approval_id: str):
+    body = request.get_json(force=True, silent=True) or {}
+    if "approved" not in body:
+        return jsonify({"ok": False, "error": "approved must be supplied"}), 400
+    resolved = _agent_runtime.approvals.resolve(approval_id, bool(body.get("approved")))
+    if not resolved:
+        return jsonify({"ok": False, "error": "Approval is no longer pending."}), 404
+    return jsonify({"ok": True, "approval_id": approval_id, "approved": bool(body.get("approved"))})
 
 
 @app.route("/api/workflows", methods=["GET"])
@@ -402,26 +460,37 @@ def api_connections_delete(connection_id: str):
 # API — sessions
 # ---------------------------------------------------------------------------
 
-@app.route("/api/sessions")
+@app.route("/api/sessions", methods=["GET", "POST"])
 def api_sessions():
     try:
-        sessions = _sessions.list_sessions()
+        if request.method == "POST":
+            body = request.get_json(force=True, silent=True) or {}
+            name = str(body.get("name", "")).strip() or "dashboard-session"
+            session = _agent_runtime.create_session(name)
+            return jsonify({"ok": True, "session": {
+                "session_id": session.get("id"),
+                "session_key": session.get("id"),
+                "title": session.get("name"),
+                "message_count": session.get("message_count", "0"),
+                "updated_at": session.get("updated_at"),
+            }})
+        sessions = _agent_runtime.list_sessions()
         return jsonify({
             "ok": True,
             "items": [
                 {
-                    "session_id": s.session_id,
-                    "session_key": s.session_key,
-                    "title": s.title,
-                    "channel": s.channel,
-                    "message_count": s.message_count,
-                    "updated_at": s.updated_at,
+                    "session_id": s.get("id"),
+                    "session_key": s.get("id"),
+                    "title": s.get("name"),
+                    "channel": s.get("profile"),
+                    "message_count": s.get("message_count", "0"),
+                    "updated_at": s.get("updated_at"),
                 }
                 for s in sessions
             ],
         })
     except Exception as exc:
-        return jsonify({"ok": False, "error": str(exc), "items": []})
+        return jsonify({"ok": False, "error": str(exc), "items": []}), 503
 
 
 @app.route("/api/sessions/<session_id>")
@@ -429,10 +498,10 @@ def api_session_transcript(session_id: str):
     try:
         if session_id == "default":
             return jsonify({"ok": True, "items": []})
-        messages = _sessions.history_by_id(session_id, limit=50)
+        messages = _agent_runtime.history(session_id, limit=50)
         return jsonify({"ok": True, "items": messages})
     except Exception as exc:
-        return jsonify({"ok": False, "error": str(exc), "items": []})
+        return jsonify({"ok": False, "error": str(exc), "items": []}), 404
 
 
 # ---------------------------------------------------------------------------
@@ -443,64 +512,28 @@ def api_session_transcript(session_id: str):
 def api_chat():
     body = request.get_json(force=True, silent=True) or {}
     user_text = str(body.get("text", "")).strip()
-    session_key = str(body.get("session_id", "")).strip() or "imos-default"
-
+    session_id = str(body.get("session_id", "")).strip() or None
     if not user_text:
-        return jsonify({"ok": False, "error": "text is required"})
-
-    model_config = get_model_config()
-
-    # Get or create session
-    session = _sessions.get_or_create(
-        session_key=session_key,
-        channel="dashboard",
-        user_id="operator",
-        title="IMOS Chat",
-    )
-    session_id = session.session_id
-
-    # Load session history
+        return jsonify({"ok": False, "error": "text is required"}), 400
     try:
-        history = _sessions.history(session, limit=20)
-    except Exception:
-        history = []
-
-    # Run IMOS runtime
-    try:
-        result = _runtime.run(
-            user_text=user_text,
-            session_history=history,
+        result = _agent_runtime.run_turn(
+            user_text,
             session_id=session_id,
-            workspace=str(WORKSPACE),
-            model_config=model_config,
-            return_meta=True,
+            session_name="dashboard-default",
         )
-        if isinstance(result, dict):
-            response_text = result.get("text", "")
-            usage = result.get("usage", {})
-        else:
-            response_text = str(result)
-            usage = {}
+        response_text = result.final_response
+        canonical_session = result.metadata.get("session", {}).get("id") or session_id
+        _broadcast_sse("chat", {"role": "assistant", "content": response_text, "session_id": canonical_session})
+        return jsonify({
+            "ok": True,
+            "response": response_text,
+            "session_id": canonical_session,
+            "usage": result.metadata.get("usage", {}),
+            "task_id": result.metadata.get("task_id"),
+            "completed": result.metadata.get("completed", True),
+        })
     except Exception as exc:
-        response_text = f"IMOS error: {exc}"
-        usage = {}
-
-    # Save to session
-    try:
-        _sessions.append_message(session, "user", user_text)
-        _sessions.append_message(session, "assistant", response_text)
-    except Exception:
-        pass
-
-    # Broadcast to SSE
-    _broadcast_sse("chat", {"role": "assistant", "content": response_text, "session_id": session_id})
-
-    return jsonify({
-        "ok": True,
-        "response": response_text,
-        "session_id": session_key,
-        "usage": usage,
-    })
+        return jsonify({"ok": False, "error": str(exc)}), 500
 
 
 # ---------------------------------------------------------------------------
