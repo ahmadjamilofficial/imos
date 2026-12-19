@@ -7,21 +7,43 @@
 - A supported tool-calling model provider for autonomous agent turns.
 - Chromium installed through Playwright for the managed browser. Existing Chromium CDP attachment is optional.
 
-## Install from source
+## Quick install
+
+These commands fetch the maintained installer from the official repository; you do not need to clone the source first.
+
+### Windows PowerShell
 
 ```powershell
+$installer = Join-Path $env:TEMP "imos-install.ps1"
+Invoke-WebRequest "https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1" -OutFile $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer
+```
+
+### macOS / Linux
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.sh -o imos-install.sh
+bash imos-install.sh
+```
+
+Windows installs under `%LOCALAPPDATA%\IMOS` and creates a global `imos` launcher. macOS/Linux installs under `~/imos` and creates `~/.local/bin/imos`. Open a new terminal after installation and ensure `~/.local/bin` is on PATH on macOS/Linux.
+
+### Install from source (developers)
+
+```bash
 git clone https://github.com/ahmadjamilofficial/imos.git
 cd imos
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS / Linux: source .venv/bin/activate
 python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 python -m pip install -e .
 python -m playwright install chromium
 imos init
 ```
 
-On macOS/Linux, activate with `source .venv/bin/activate`.
-
+The source install is intended for contributors and developers. For normal use, prefer the maintained platform installer.
 ## First model
 
 The interactive setup wizard asks for a provider and model. For additional connections:
