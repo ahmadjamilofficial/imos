@@ -11,26 +11,30 @@ step() { printf "${O}[%s]${X} %s\n" "$1" "$2"; }
 ok() { printf "${G}      OK${X} %s\n" "${1:+- $1}"; }
 fail() { printf "${R}[!] %s${X}\n" "$1" >&2; exit 1; }
 spinner() {
-  local pid="$1"
-  local marks='|/-\'
-  local i=0
+  local pid="$1" label="$2" start="$SECONDS" i=0
+  local frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+  local colors='208 209 210 211 215 220 190 156 114 80'
+  local -a palette
+  read -r -a palette <<< "$colors"
   while kill -0 "$pid" >/dev/null 2>&1; do
-    printf "\r${O}      [%c]${X} Installing..." "${marks:i++%${#marks}:1}"
-    sleep 0.12
+    local frame_index=$((i % 10))
+    local frame="${frames:frame_index:1}"
+    local elapsed=$((SECONDS-start))
+    printf "\r\\033[38;5;%sm  %s\\033[0m  \\033[1;37m%s\\033[0m  \\033[90m%02ds\\033[0m" "${palette[frame_index]}" "$frame" "$label" "$elapsed"
+    i=$((i+1))
+    sleep 0.09
   done
-  printf "\r"
+  printf "\r\\033[K"
 }
 progress() {
   local label="$1"
   shift
-  printf "${O}      ...${X} %s\n" "$label"
   "$@" >/dev/null 2>&1 &
   local pid=$!
-  spinner "$pid"
+  spinner "$pid" "$label"
   wait "$pid" || fail "$label failed"
-  ok "$label"
+  printf "\\033[38;5;82m  ✓\\033[0m  %s\\n" "$label"
 }
-
 echo ""
 echo -e "${O}  ========================================================${X}"
 echo -e "${W}    IMOS Installer${X}"
