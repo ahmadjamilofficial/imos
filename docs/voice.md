@@ -17,7 +17,7 @@ The API key is sent only to the local IMOS server. The server stores it through 
 - `eleven_multilingual_v2`: expressive multilingual generation.
 - `eleven_turbo_v2_5`: lower-latency generation.
 
-IMOS requests MP3 audio from ElevenLabs' streaming text-to-speech endpoint and streams the provider response from the Flask server to the dashboard. The browser plays the generated audio. The selected voice is discovered dynamically from the authenticated ElevenLabs account; the default voice ID is used only until the user selects an account voice.
+IMOS requests MP3 audio from ElevenLabs' streaming text-to-speech endpoint and streams the provider response from the Flask server to the dashboard. The browser plays the generated audio with native audio controls available if autoplay is blocked. The selected voice is discovered dynamically from the authenticated ElevenLabs account; the default voice ID is used only until the user selects an account voice.
 
 ## API
 
