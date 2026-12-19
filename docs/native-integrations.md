@@ -46,3 +46,8 @@ imos tools
 ```
 
 Confirm that the connector appears as connected before asking the agent to use it. A successful configuration save does not guarantee that the provider accepted the credential or that every action is available. Provider errors must be treated as failures, not successes.
+
+
+## Runtime availability boundary
+
+The native GitHub and Gmail tools described above are currently loaded by the CLI `IMOSSessionRuntime` / `AgentLoop` path (for example, `imos shell` and `imos run`). The Flask dashboard started by `imos start` still uses the separate legacy `IMOSRuntime` and has not yet been unified with this adapter registry. Do not assume that every native connector action is available from dashboard chat yet; dashboard/runtime convergence remains an open delivery item.
