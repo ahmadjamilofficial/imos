@@ -85,6 +85,7 @@ def test_speech_stream_uses_provider_generated_mp3_and_closes_response(monkeypat
 @pytest.mark.parametrize("text,voice,model", [
     ("", "voice-1", "eleven_multilingual_v2"),
     ("hello", "", "eleven_multilingual_v2"),
+    ("hello", "voice/../other", "eleven_multilingual_v2"),
     ("hello", "voice-1", "unsupported-model"),
     ("x" * 5001, "voice-1", "eleven_multilingual_v2"),
 ])
