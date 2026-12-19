@@ -393,6 +393,9 @@
     function addShellRow(html){const node=document.createElement("div");node.className="shell-row";node.innerHTML=html;shellStream.appendChild(node);shellStream.scrollTop=shellStream.scrollHeight;}
     async function fetchJson(url, options){const response=await fetch(url, options);if(!response.ok){throw new Error(`${url} -> ${response.status}`)}return response.json();}
     function switchTab(name){
+      // Switching content panels must not reset the independently scrolling navigation.
+      const sidebarScroll = document.querySelector(".sidebar-scroll");
+      const savedSidebarScrollTop = sidebarScroll ? sidebarScroll.scrollTop : 0;
       state.activeTab=name;
       document.querySelectorAll(".nav-item").forEach((item)=>item.classList.toggle("active", item.dataset.tab===name));
       document.querySelectorAll(".panel").forEach((panel)=>panel.classList.toggle("active", panel.dataset.panel===name));
@@ -400,6 +403,9 @@
       composer.classList.toggle("hidden", !showComposer);
       composerPrefix.textContent = name==="shell" ? "imos>" : "IMOS";
       composerInput.placeholder = name==="shell" ? "Run shell-style commands..." : "Type a message or command...";
+      if (sidebarScroll) {
+        requestAnimationFrame(() => { sidebarScroll.scrollTop = savedSidebarScrollTop; });
+      }
     }
     function applySidebarState(){
       document.getElementById("sidebar").classList.toggle("collapsed", state.sidebarCollapsed);
