@@ -436,7 +436,7 @@ input,textarea,select{font-family:inherit}
       <div class="voice-wrap">
         <div>
           <h2 style="font-size:20px;font-weight:600;text-align:center;margin-bottom:6px">Voice Runtime</h2>
-          <p style="font-size:13px;color:var(--text3);text-align:center">Use browser speech when available, or fall back to server-side microphone capture for hands-free operator control.</p>
+          <p style="font-size:13px;color:var(--text3);text-align:center">Dynamic, generated speech from ElevenLabs. The browser microphone is used for speech input; voice output is generated server-side and streamed from the provider.</p>
         </div>
         <div class="voice-orb" id="voice-orb" onclick="toggleVoice()">
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
@@ -451,8 +451,13 @@ input,textarea,select{font-family:inherit}
         </div>
         <div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px;max-width:500px;width:100%">
           <div style="font-size:12px;font-weight:600;color:var(--text2);margin-bottom:10px">Voice Settings</div>
-          <div class="stat-row"><span class="k">TTS engine</span><span class="v" id="voice-tts-status">--</span></div>
-          <div class="stat-row"><span class="k">Microphone</span><span class="v" id="voice-mic-status">--</span></div>
+          <div class="stat-row"><span class="k">TTS engine</span><span class="v" id="voice-tts-status">ElevenLabs · checking</span></div>
+          <div class="stat-row"><span class="k">Microphone</span><span class="v" id="voice-mic-status">Browser permission on use</span></div>
+          <div class="form-group">
+            <label class="form-label">ElevenLabs API key</label>
+            <input class="form-input" id="elevenlabs-api-key" type="password" autocomplete="new-password" placeholder="Paste key; stored server-side only"/>
+            <button class="btn-voice secondary" style="margin-top:8px" onclick="saveElevenLabsKey()">Save API key</button>
+          </div>
           <div class="form-group">
             <label class="form-label">Enabled</label>
             <select class="form-select" id="voice-enabled">
@@ -463,14 +468,20 @@ input,textarea,select{font-family:inherit}
           <div class="form-group">
             <label class="form-label">Voice</label>
             <select class="form-select" id="voice-select">
-              <option value="jarvis">DAVID (Male)</option>
-              <option value="friday">ZIRA (Female)</option>
+              <option value="21m00Tcm4TlvDq8ikWAM">Rachel (default)</option>
             </select>
+            <button class="btn-voice secondary" style="margin-top:8px" onclick="loadElevenLabsVoices()">Refresh voices</button>
           </div>
           <div class="form-group">
-            <label class="form-label">Rate</label>
-            <input class="form-input" id="voice-rate" type="number" min="100" max="260" value="175"/>
+            <label class="form-label">Speech model</label>
+            <select class="form-select" id="voice-model">
+              <option value="eleven_multilingual_v2">Eleven Multilingual v2 · expressive</option>
+              <option value="eleven_turbo_v2_5">Eleven Turbo v2.5 · lower latency</option>
+            </select>
           </div>
+          <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--text2);margin:10px 0">
+            <input id="voice-auto-speak" type="checkbox"/> Automatically speak completed chat responses
+          </label>
           <button class="btn-primary" onclick="saveVoiceSettings()">Save</button>
         </div>
       </div>
@@ -683,8 +694,8 @@ input,textarea,select{font-family:inherit}
             <div class="card-title">Voice</div>
             <div class="card-desc">Wake word and speech output settings for the operator runtime.</div>
             <div class="stat-row"><span class="k">Wake word</span><span class="v">"IMOS" / "Hey IMOS"</span></div>
-            <div class="stat-row"><span class="k">TTS rate</span><span class="v">175 wpm</span></div>
-            <div class="stat-row"><span class="k">Engine</span><span class="v">pyttsx3</span></div>
+            <div class="stat-row"><span class="k">Speech output</span><span class="v">ElevenLabs generated audio</span></div>
+            <div class="stat-row"><span class="k">Voice delivery</span><span class="v">Provider audio stream</span></div>
           </div>
           <div class="card">
             <div class="card-title">Context Capsules</div>
@@ -723,6 +734,12 @@ let statsInterval = null;
 let connectionCatalog = [];
 let savedConnections = [];
 let savedWorkflows = [];
+let voiceAudio = null;
+let voiceAudioUrl = null;
+let voiceSynthesisController = null;
+let activeSpeechRecognition = null;
+let lastAssistantResponse = '';
+
 let modelCatalog = [];
 
 const PROVIDER_MODELS = {
@@ -1087,8 +1104,9 @@ async function sendChat() {
             document.getElementById('chat-messages').scrollTop = 99999;
           } else if (d.type === 'done') {
             if (d.session_id) persistChatSessionId(d.session_id);
-            if (d.response && d.response !== fullText) {
-              bubble.innerHTML = renderMessageHtml(d.response);
+            lastAssistantResponse = d.text || d.response || fullText;
+            if (lastAssistantResponse && lastAssistantResponse !== fullText) {
+              bubble.innerHTML = renderMessageHtml(lastAssistantResponse);
             }
           }
         } catch(e) {}
@@ -1101,6 +1119,9 @@ async function sendChat() {
   }
   document.getElementById('btn-send').disabled = false;
   document.getElementById('chat-status').textContent = 'Ready';
+  if (lastAssistantResponse && document.getElementById('voice-auto-speak')?.checked) {
+    playVoiceText(lastAssistantResponse).catch(e => toast('Voice output: ' + e.message, 'error'));
+  }
   loadStats();
 }
 
@@ -1270,48 +1291,127 @@ function handleShellKey(e) {
 // ── VOICE ──
 function toggleVoice() {
   const orb = document.getElementById('voice-orb');
-  isListening = !isListening;
-  orb.classList.toggle('listening', isListening);
-  document.getElementById('voice-status-text').textContent = isListening ? 'Listening...' : 'Click mic or say "Hey IMOS" to start';
-  if (isListening) {
-    // Use browser SpeechRecognition if available
-    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      const rec = new SR();
-      rec.continuous = false;
-      rec.interimResults = true;
-      rec.onresult = e => {
-        const t = Array.from(e.results).map(r=>r[0].transcript).join('');
-        document.getElementById('voice-transcript').textContent = t;
-        if (e.results[0].isFinal) {
-          isListening = false;
-          orb.classList.remove('listening');
-          document.getElementById('voice-status-text').textContent = 'Processing...';
-          sendChatText(t);
-          switchPanel('chat', document.querySelector('[data-panel="chat"]'));
-        }
-      };
-      rec.onerror = () => { isListening = false; orb.classList.remove('listening'); };
-      rec.start();
-    } else {
-      listenVoiceOnce();
-    }
+  if (isListening) { stopVoice(); return; }
+  isListening = true;
+  orb.classList.add('listening');
+  document.getElementById('voice-status-text').textContent = 'Listening...';
+  if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const rec = new SR();
+    activeSpeechRecognition = rec;
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.onresult = e => {
+      const t = Array.from(e.results).map(r=>r[0].transcript).join('');
+      document.getElementById('voice-transcript').textContent = t;
+      if (e.results[e.results.length - 1].isFinal) {
+        isListening = false;
+        activeSpeechRecognition = null;
+        orb.classList.remove('listening');
+        document.getElementById('voice-status-text').textContent = 'Processing...';
+        sendVoiceTranscript();
+      }
+    };
+    rec.onerror = e => {
+      isListening = false;
+      activeSpeechRecognition = null;
+      orb.classList.remove('listening');
+      document.getElementById('voice-status-text').textContent = e.error || 'Microphone unavailable';
+    };
+    rec.onend = () => {
+      if (activeSpeechRecognition === rec) activeSpeechRecognition = null;
+      isListening = false;
+      orb.classList.remove('listening');
+    };
+    rec.start();
+  } else {
+    listenVoiceOnce();
   }
 }
 
 function stopVoice() {
   isListening = false;
-  document.getElementById('voice-orb').classList.remove('listening');
+  if (activeSpeechRecognition) {
+    try { activeSpeechRecognition.abort(); } catch(e) {}
+    activeSpeechRecognition = null;
+  }
+  if (voiceSynthesisController) {
+    voiceSynthesisController.abort();
+    voiceSynthesisController = null;
+  }
+  if (voiceAudio) {
+    voiceAudio.pause();
+    voiceAudio.currentTime = 0;
+    voiceAudio = null;
+  }
+  if (voiceAudioUrl) {
+    URL.revokeObjectURL(voiceAudioUrl);
+    voiceAudioUrl = null;
+  }
+  document.getElementById('voice-orb')?.classList.remove('listening');
   document.getElementById('voice-status-text').textContent = 'Stopped';
 }
 
+async function playVoiceText(text) {
+  const clean = String(text || '').trim();
+  if (!clean) throw new Error('There is no response to speak.');
+  stopVoice();
+  document.getElementById('voice-status-text').textContent = 'Generating ElevenLabs speech...';
+  voiceSynthesisController = new AbortController();
+  const response = await fetch('/api/voice/synthesize', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({text: clean}),
+    signal: voiceSynthesisController.signal
+  });
+  if (!response.ok) {
+    let message = 'Speech generation failed (' + response.status + ').';
+    try { const payload = await response.json(); message = payload.error || message; } catch(e) {}
+    voiceSynthesisController = null;
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  voiceSynthesisController = null;
+  if (!blob.size) throw new Error('ElevenLabs returned an empty audio response.');
+  voiceAudioUrl = URL.createObjectURL(blob);
+  voiceAudio = new Audio(voiceAudioUrl);
+  voiceAudio.onended = () => {
+    if (voiceAudioUrl) URL.revokeObjectURL(voiceAudioUrl);
+    voiceAudioUrl = null;
+    voiceAudio = null;
+    document.getElementById('voice-status-text').textContent = 'Ready';
+  };
+  await voiceAudio.play();
+  document.getElementById('voice-status-text').textContent = 'Speaking with ElevenLabs';
+}
+
 async function speakText() {
-  const text = document.getElementById('voice-transcript').textContent;
-  if (!text || text === 'Transcript will appear here...') return;
+  const transcript = document.getElementById('voice-transcript').textContent;
+  const text = lastAssistantResponse || (transcript !== 'Transcript will appear here...' ? transcript : '');
+  try { await playVoiceText(text); }
+  catch(e) { if (e.name !== 'AbortError') toast('TTS error: ' + e.message, 'error'); }
+}
+
+async function loadElevenLabsVoices() {
+  const select = document.getElementById('voice-select');
   try {
-    await api('/api/voice/speak', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
-    toast('Speaking...');
-  } catch(e) { toast('TTS error: ' + e.message, 'error'); }
+    const r = await api('/api/voice/voices');
+    const items = r.items || [];
+    if (!items.length) throw new Error(r.error || 'No voices were returned.');
+    const selected = select.value;
+    select.innerHTML = '';
+    items.forEach(v => {
+      const option = document.createElement('option');
+      option.value = v.voice_id;
+      option.textContent = v.name + (v.category ? ' · ' + v.category : '');
+      select.appendChild(option);
+    });
+    if (items.some(v => v.voice_id === selected)) select.value = selected;
+    return items;
+  } catch(e) {
+    document.getElementById('voice-tts-status').textContent = 'ElevenLabs unavailable: ' + e.message;
+    return [];
+  }
 }
 
 async function loadVoiceSettings() {
@@ -1320,31 +1420,46 @@ async function loadVoiceSettings() {
     const settings = r.settings || {};
     const status = r.status || {};
     document.getElementById('voice-enabled').value = String(settings.enabled !== false);
-    document.getElementById('voice-select').value = settings.voice || 'jarvis';
-    document.getElementById('voice-rate').value = settings.rate || 175;
-    document.getElementById('voice-tts-status').textContent = status.available ? `Ready (${status.voice || 'jarvis'})` : `Unavailable${status.error ? ': ' + status.error : ''}`;
-    document.getElementById('voice-mic-status').textContent = status.mic_available ? 'Ready' : 'Unavailable';
+    document.getElementById('voice-select').value = settings.voice || '21m00Tcm4TlvDq8ikWAM';
+    document.getElementById('voice-model').value = settings.model || 'eleven_multilingual_v2';
+    document.getElementById('voice-tts-status').textContent = status.available ? 'Ready · ElevenLabs' : (status.error || 'ElevenLabs key required');
+    document.getElementById('voice-mic-status').textContent = ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? 'Browser speech input available' : 'Use Listen Once with server microphone';
+    await loadElevenLabsVoices();
+    document.getElementById('voice-select').value = settings.voice || '21m00Tcm4TlvDq8ikWAM';
   } catch (e) {
-    document.getElementById('voice-tts-status').textContent = 'Unavailable';
-    document.getElementById('voice-mic-status').textContent = 'Unavailable';
+    document.getElementById('voice-tts-status').textContent = 'Unavailable: ' + e.message;
   }
+}
+
+async function saveElevenLabsKey() {
+  const input = document.getElementById('elevenlabs-api-key');
+  const api_key = input.value.trim();
+  if (!api_key) { toast('Enter an ElevenLabs API key first.', 'error'); return; }
+  try {
+    await api('/api/voice/credentials', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({api_key})
+    });
+    input.value = '';
+    toast('ElevenLabs key stored securely on the server.');
+    await loadVoiceSettings();
+  } catch(e) { toast('Could not save ElevenLabs key: ' + e.message, 'error'); }
 }
 
 async function saveVoiceSettings() {
   const enabled = document.getElementById('voice-enabled').value === 'true';
   const voice = document.getElementById('voice-select').value;
-  const rate = Number(document.getElementById('voice-rate').value || 175);
+  const model = document.getElementById('voice-model').value;
   try {
     await api('/api/voice/config', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({enabled, voice, rate})
+      body: JSON.stringify({enabled, voice, model})
     });
     toast('Voice settings saved');
-    loadVoiceSettings();
-  } catch (e) {
-    toast('Voice settings error: ' + e.message, 'error');
-  }
+    await loadVoiceSettings();
+  } catch (e) { toast('Voice settings error: ' + e.message, 'error'); }
 }
 
 async function listenVoiceOnce() {
@@ -1360,9 +1475,7 @@ async function listenVoiceOnce() {
     if (r.ok && r.text) {
       document.getElementById('voice-transcript').textContent = r.text;
       document.getElementById('voice-status-text').textContent = 'Captured';
-    } else {
-      document.getElementById('voice-status-text').textContent = r.error || 'No speech detected';
-    }
+    } else document.getElementById('voice-status-text').textContent = r.error || 'No speech detected';
   } catch (e) {
     document.getElementById('voice-status-text').textContent = 'Voice input error';
     toast('Voice listen error: ' + e.message, 'error');
