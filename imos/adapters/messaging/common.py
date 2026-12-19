@@ -45,16 +45,28 @@ class BaseMessagingAdapter(IMOSAdapter):
         started = time.perf_counter()
         action = str(task.metadata.get("action") or task.subtask_type or "send_message").lower()
         try:
+            params = dict(task.metadata.get("params") or {})
             if action == "send_file":
-                output = await self.send_file(task.metadata["path"], caption=task.prompt)
+                output = await self.send_file(
+                    str(params.get("path") or task.metadata.get("path") or ""),
+                    caption=params.get("caption") or task.prompt,
+                )
             elif action == "send_image":
-                output = await self.send_image(task.metadata["path"], caption=task.prompt)
+                output = await self.send_image(
+                    str(params.get("path") or task.metadata.get("path") or ""),
+                    caption=params.get("caption") or task.prompt,
+                )
             elif action == "fetch_messages":
                 output = await self.fetch_messages()
             elif action == "webhook_event":
                 output = await self.handle_incoming_event(task.metadata)
+            elif action == "send_message":
+                output = await self.send_message(
+                    str(params.get("message") or task.prompt),
+                    channel=params.get("channel"),
+                )
             else:
-                output = await self.send_message(task.prompt, channel=task.metadata.get("channel"))
+                raise ValueError(f"Unsupported messaging action: {action}")
             return IMOSResult(task.task_id, self.name, True, output=output, duration_ms=int((time.perf_counter() - started) * 1000))
         except Exception as exc:
             self.status = "error"
