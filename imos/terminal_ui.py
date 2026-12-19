@@ -30,8 +30,16 @@ def supports_color() -> bool:
 def banner(*, email: str = "", model: str = "", session_id: str = "", dashboard: str = "http://127.0.0.1:7070") -> None:
     from imos.brand import TAGLINE
     logo = Text()
-    logo.append("IMOS", style="bold #ff875f")
-    logo.append("  /  ", style="imos.muted")
+    art = [
+        "██╗███╗   ███╗ ██████╗ ███████╗",
+        "██║████╗ ████║██╔═══██╗██╔════╝",
+        "██║██╔████╔██║██║   ██║███████╗",
+        "██║██║╚██╔╝██║██║   ██║╚════██║",
+        "██║██║ ╚═╝ ██║╚██████╔╝███████║",
+        "╚═╝╚═╝     ╚═╝ ╚═════╝ ╚══════╝",
+    ]
+    for line in art:
+        console.print(f"[bold #ff875f]{line}[/bold #ff875f]")
     logo.append("INTELLIGENT MACHINE OPERATING SYSTEM", style="bold #f4eee9")
     console.print(Panel(logo, border_style="#d97757", padding=(0, 2), expand=False))
     console.print(f"[imos.muted]{TAGLINE}[/imos.muted]")
