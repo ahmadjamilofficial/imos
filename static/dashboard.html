@@ -1074,6 +1074,7 @@ async function reloadCurrentChat() {
 }
 
 async function sendChat() {
+  if (voiceAudio || voiceSynthesisController) stopVoice();
   const input = document.getElementById('chat-input');
   const text = input.value.trim();
   if (!text) return;
@@ -1304,6 +1305,7 @@ function handleShellKey(e) {
 function toggleVoice() {
   const orb = document.getElementById('voice-orb');
   if (isListening) { stopVoice(); return; }
+  if (voiceAudio || voiceSynthesisController) stopVoice();
   isListening = true;
   orb.classList.add('listening');
   document.getElementById('voice-status-text').textContent = 'Listening...';
