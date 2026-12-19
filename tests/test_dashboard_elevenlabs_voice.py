@@ -25,3 +25,9 @@ def test_voice_output_is_interrupted_when_user_starts_a_new_turn():
     html = (Path(__file__).resolve().parents[1] / "static" / "dashboard.html").read_text(encoding="utf-8")
 
     assert "if (voiceAudio || voiceSynthesisController) stopVoice();" in html
+
+
+def test_voice_player_has_native_controls_for_autoplay_restrictions():
+    html = (Path(__file__).resolve().parents[1] / "static" / "dashboard.html").read_text(encoding="utf-8")
+    assert "voiceAudio.controls = true" in html
+    assert "Audio ready — press play in the audio controls." in html
