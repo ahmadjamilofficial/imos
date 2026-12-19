@@ -74,7 +74,7 @@ class ElevenLabsVoice:
             raise ValueError("Text is required.")
         if len(clean_text) > 5000:
             raise ValueError("Text exceeds the 5,000-character speech limit.")
-        selected_voice = str(voice_id or DEFAULT_VOICE_ID).strip()
+        selected_voice = str(voice_id or "").strip()
         if not selected_voice or len(selected_voice) > 128:
             raise ValueError("A valid ElevenLabs voice ID is required.")
         selected_model = str(model_id or DEFAULT_MODEL_ID).strip()
