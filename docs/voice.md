@@ -35,7 +35,7 @@ Speech input is separate from speech output. The dashboard uses the browser's Sp
 - Text synthesis is limited to 5,000 characters per request.
 - API keys remain server-side and are not included in task logs or voice status responses.
 - Generated audio is not cached by IMOS; responses use `Cache-Control: no-store`.
-- Stop cancels the browser's active request or audio playback. Provider generation already accepted upstream may continue briefly until the connection is closed.
+- Stop cancels the browser's active request or audio playback. Starting a new chat turn or activating the microphone also interrupts current speech output. Provider generation already accepted upstream may continue briefly until the connection is closed.
 - Voice generation consumes the quota and credits associated with the configured ElevenLabs account. Check the provider's current pricing and account limits.
 - Do not clone or use another person's voice without their permission. Keep generated speech clearly attributable to the configured voice.
 
