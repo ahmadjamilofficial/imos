@@ -126,3 +126,31 @@ def test_connector_secret_falls_back_to_private_env_file_without_keyring(tmp_pat
     assert _read_secret("gmail", field, _read_env()) == "fallback-secret"
     if os.name != "nt":
         assert env_path.stat().st_mode & 0o077 == 0
+
+
+def test_voice_settings_default_to_elevenlabs_and_persist_dynamic_voice(monkeypatch):
+    saved = {}
+    monkeypatch.setattr(
+        "imos.hub._config_root",
+        lambda: {"automation": {"voice": {}}},
+    )
+    monkeypatch.setattr("imos.hub.save_config", lambda config: saved.update(config))
+
+    from imos.hub import get_voice_settings, save_voice_settings
+
+    defaults = get_voice_settings()
+    assert defaults["provider"] == "elevenlabs"
+    assert defaults["model"] == "eleven_multilingual_v2"
+    assert defaults["voice"] == "21m00Tcm4TlvDq8ikWAM"
+
+    settings = save_voice_settings(
+        enabled=True,
+        voice="custom-elevenlabs-voice",
+        rate=175,
+        provider="elevenlabs",
+        model="eleven_turbo_v2_5",
+    )
+    assert settings["provider"] == "elevenlabs"
+    assert settings["voice"] == "custom-elevenlabs-voice"
+    assert settings["model"] == "eleven_turbo_v2_5"
+    assert saved["automation"]["voice"]["voice"] == "custom-elevenlabs-voice"
