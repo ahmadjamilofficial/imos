@@ -2,7 +2,6 @@
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "IMOS"),
     [switch]$SkipWizard,
-    [switch]$SkipWakeAutostart,
     [switch]$SkipBrowserInstall,
     [switch]$ValidateOnly
 )
@@ -87,17 +86,26 @@ try {
         $stage = Join-Path $env:TEMP ("imos-stage-" + [guid]::NewGuid().ToString("N"))
         $zip = "$stage.zip"
         try {
+            $downloaded = $false
             if (Get-Command git -ErrorAction SilentlyContinue) {
                 if ((Get-ChildItem -Force -LiteralPath $InstallDir | Measure-Object).Count -eq 0) {
                     Remove-Item -LiteralPath $InstallDir -Force
-                    Step "Cloning IMOS repository" {
-                        git clone --depth 1 $RepoUrl $InstallDir
-                        if ($LASTEXITCODE -ne 0) { throw "Git clone failed." }
+                    try {
+                        Step "Cloning IMOS repository" {
+                            git clone --depth 1 $RepoUrl $InstallDir
+                            if ($LASTEXITCODE -ne 0) { throw "Git clone failed." }
+                        }
+                        $downloaded = Test-Checkout $InstallDir
+                    } catch {
+                        Say "Git clone failed; falling back to the official source archive." $Muted
+                        Remove-Item -LiteralPath $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+                        New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
                     }
                 } else {
                     throw "The selected installation directory is not empty and is not a valid IMOS checkout."
                 }
-            } else {
+            }
+            if (-not $downloaded) {
                 Step "Downloading IMOS source archive" {
                     Invoke-WebRequest -UseBasicParsing -Uri $ArchiveUrl -OutFile $zip
                     Expand-Archive -LiteralPath $zip -DestinationPath $stage -Force
