@@ -18,19 +18,19 @@ $Muted = "$Esc[38;5;245m"
 $Reset = "$Esc[0m"
 if (-not ("IMOSInstallerLoader" -as [type])) {
     $loaderSource = @(
-        "using System;"
-        "using System.Threading;"
-        "public static class IMOSInstallerLoader {"
-        "private static volatile bool running; private static Thread worker;"
-        "public static void Start(string label) {"
-        "running = true; worker = new Thread(() => {"
-        "string[] frames = new string[] { \"⠋\", \"⠙\", \"⠹\", \"⠸\", \"⠼\", \"⠴\", \"⠦\", \"⠧\", \"⠇\", \"⠏\" }; int i = 0;"
-        "var watch = System.Diagnostics.Stopwatch.StartNew();"
-        "while (running) { int color = new int[] {208,209,210,211,215,220,190,156,114,80}[i % 10];"
-        "Console.Write(\"\\r\\u001b[38;5;\" + color + \"m  \" + frames[i % 10] + \"\\u001b[0m  \\u001b[1;37m\" + label + \"\\u001b[0m  \\u001b[90m\" + watch.Elapsed.ToString(@\"mm\\:ss\") + \"\\u001b[0m\"); i++; Thread.Sleep(90); }"
-        "Console.Write(\"\\r\\u001b[K\"); }); worker.IsBackground = true; worker.Start(); }"
-        "public static void Stop() { running = false; if (worker != null) worker.Join(); }"
-        "}"
+        'using System;'
+        'using System.Threading;'
+        'public static class IMOSInstallerLoader {'
+        'private static volatile bool running; private static Thread worker;'
+        'public static void Start(string label) {'
+        'running = true; worker = new Thread(() => {'
+        'string[] frames = new string[] { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }; int i = 0;'
+        'var watch = System.Diagnostics.Stopwatch.StartNew();'
+        'while (running) { int color = new int[] {208,209,210,211,215,220,190,156,114,80}[i % 10];'
+        'Console.Write("\\r" + (char)27 + "[38;5;" + color + "m  " + frames[i % 10] + (char)27 + "[0m  " + label + "  " + watch.Elapsed.ToString(@"mm\\:ss")); i++; Thread.Sleep(90); }'
+        'Console.Write("\\r" + (char)27 + "[K"); }); worker.IsBackground = true; worker.Start(); }'
+        'public static void Stop() { running = false; if (worker != null) worker.Join(); }'
+        '}'
     )
     Add-Type -TypeDefinition ($loaderSource -join [Environment]::NewLine)
 }
