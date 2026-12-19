@@ -661,3 +661,48 @@ def test_agent_loop_exposes_native_github_reads_and_approval_gates_writes() -> N
     ))
     assert approved.success is True
     assert github.created == [{"name": "new-project", "private": True}]
+
+
+class FakeMessagingAdapter(__import__("imos.adapters.messaging.common", fromlist=["BaseMessagingAdapter"]).BaseMessagingAdapter):
+    def __init__(self) -> None:
+        super().__init__(name="email")
+        self.sent = []
+
+    async def send_message(self, message: str, channel: str | None = None):
+        self.sent.append({"message": message, "channel": channel})
+        return {"status": "sent", "channel": channel}
+
+    async def fetch_messages(self):
+        return [{"id": "1", "subject": "A client inquiry"}]
+
+
+def test_agent_loop_exposes_email_read_and_requires_approval_before_sending() -> None:
+    email_adapter = FakeMessagingAdapter()
+    email_adapter.status = "connected"
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter(), integrations=[email_adapter]), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    names = {item.get("function", {}).get("name") for item in schemas}
+
+    assert "imos_email_fetch_messages" in names
+    assert "imos_email_send_message" in names
+
+    inbox = asyncio.run(loop._execute_tool("email", "fetch_messages", {}, {}, mapping))
+    assert inbox.success is True
+    assert inbox.output == [{"id": "1", "subject": "A client inquiry"}]
+
+    denied = asyncio.run(loop._execute_tool(
+        "email", "send_message",
+        {"message": "Hello", "channel": "client@example.test"},
+        {}, mapping,
+    ))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert email_adapter.sent == []
+
+    sent = asyncio.run(loop._execute_tool(
+        "email", "send_message",
+        {"message": "Hello", "channel": "client@example.test"},
+        {"confirm": True}, mapping,
+    ))
+    assert sent.success is True
+    assert email_adapter.sent == [{"message": "Hello", "channel": "client@example.test"}]
