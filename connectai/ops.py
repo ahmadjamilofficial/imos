@@ -425,6 +425,7 @@ class TaskRecord:
     attempts: int = 0
     plan: List[Dict[str, Any]] = field(default_factory=list)
     outcomes: List[Dict[str, Any]] = field(default_factory=list)
+    active_agent: str = ""
 
 
 class TaskManager:
@@ -468,8 +469,33 @@ class TaskManager:
         data[task.task_id] = asdict(task)
         self._save(data)
 
+    def begin_step(self, task: TaskRecord, agent_name: str) -> None:
+        task.active_agent = str(agent_name)[:120]
+        task.plan.append({
+            "step": len(task.plan) + 1,
+            "agent": task.active_agent,
+            "status": "running",
+            "started_at": utcnow_iso(),
+        })
+        task.plan = task.plan[-100:]
+        self.update(task)
+
+    def finish_step(self, task: TaskRecord, result: Any) -> None:
+        step = next((item for item in reversed(task.plan) if item.get("status") == "running"), None)
+        if step is not None:
+            failed = isinstance(result, dict) and result.get("ok") is False
+            step["status"] = "failed" if failed else "completed"
+            step["completed_at"] = utcnow_iso()
+            if isinstance(result, dict):
+                step["result_type"] = "error" if failed else "object"
+            else:
+                step["result_type"] = type(result).__name__
+        task.active_agent = ""
+        self.update(task)
+
     def complete(self, task: TaskRecord, status: str, outcomes: List[Dict[str, Any]]):
         task.status = status
+        task.active_agent = ""
         task.outcomes = outcomes[-50:]
         self.update(task)
         self.audit_logger.append("task_complete", task.objective, {"task_id": task.task_id, "status": status})
