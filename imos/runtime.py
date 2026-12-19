@@ -494,11 +494,14 @@ class IMOSRuntime:
         workspace: str,
         session_id: str,
         model_config: dict,
+        task: Any = None,
     ) -> List[Dict[str, Any]]:
         anthropic_results = []
         outcomes: List[Dict[str, Any]] = []
 
         for tc in tool_calls:
+            if task is not None and self.task_manager is not None:
+                self.task_manager.begin_step(task, tc["name"])
             skill = next((s for s in skills if s.name == tc["name"]), None)
             if skill is None:
                 if self.mcp_runtime is not None and self.mcp_runtime.has_tool(tc["name"]):
@@ -524,6 +527,8 @@ class IMOSRuntime:
                     result = {"ok": False, "error": str(exc)}
 
             outcomes.append({"name": tc["name"], "input": tc.get("input", {}), "result": result})
+            if task is not None and self.task_manager is not None:
+                self.task_manager.finish_step(task, result)
 
             if self.audit_logger is not None:
                 preview = (result if isinstance(result, str) else json.dumps(result, ensure_ascii=False))[:1000]
@@ -768,7 +773,7 @@ class IMOSRuntime:
         direct_tool_call = self._infer_direct_tool_call(user_text, skills, model_config) if actionable else None
         if direct_tool_call is not None:
             tool_outcomes = self._execute_tool_calls(
-                skills, [direct_tool_call], "direct", messages, workspace, session_id, model_config
+                skills, [direct_tool_call], "direct", messages, workspace, session_id, model_config, task=task
             )
             final_text = self._verified_summary(tool_outcomes)
             if task is not None:
@@ -817,7 +822,7 @@ class IMOSRuntime:
                         messages.append({"role": "assistant", "content": response_text})
                         tool_outcomes.extend(
                             self._execute_tool_calls(
-                                skills, [direct_tool_call], provider, messages, workspace, session_id, model_config
+                                skills, [direct_tool_call], provider, messages, workspace, session_id, model_config, task=task
                             )
                         )
                         forced_retry = True
@@ -868,7 +873,7 @@ class IMOSRuntime:
             messages.append({"role": "assistant", "content": response_text})
             tool_outcomes.extend(
                 self._execute_tool_calls(
-                    skills, tool_calls, provider, messages, workspace, session_id, model_config
+                    skills, tool_calls, provider, messages, workspace, session_id, model_config, task=task
                 )
             )
 
