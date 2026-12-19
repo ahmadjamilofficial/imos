@@ -16,15 +16,37 @@ $Green = "$Esc[38;5;82m"
 $Red = "$Esc[38;5;196m"
 $Muted = "$Esc[38;5;245m"
 $Reset = "$Esc[0m"
+if (-not ("IMOSInstallerLoader" -as [type])) {
+    $loaderSource = @(
+        "using System;"
+        "using System.Threading;"
+        "public static class IMOSInstallerLoader {"
+        "private static volatile bool running; private static Thread worker;"
+        "public static void Start(string label) {"
+        "running = true; worker = new Thread(() => {"
+        "string[] frames = new string[] { \"⠋\", \"⠙\", \"⠹\", \"⠸\", \"⠼\", \"⠴\", \"⠦\", \"⠧\", \"⠇\", \"⠏\" }; int i = 0;"
+        "var watch = System.Diagnostics.Stopwatch.StartNew();"
+        "while (running) { int color = new int[] {208,209,210,211,215,220,190,156,114,80}[i % 10];"
+        "Console.Write(\"\\r\\u001b[38;5;\" + color + \"m  \" + frames[i % 10] + \"\\u001b[0m  \\u001b[1;37m\" + label + \"\\u001b[0m  \\u001b[90m\" + watch.Elapsed.ToString(@\"mm\\:ss\") + \"\\u001b[0m\"); i++; Thread.Sleep(90); }"
+        "Console.Write(\"\\r\\u001b[K\"); }); worker.IsBackground = true; worker.Start(); }"
+        "public static void Stop() { running = false; if (worker != null) worker.Join(); }"
+        "}"
+    )
+    Add-Type -TypeDefinition ($loaderSource -join [Environment]::NewLine)
+}
 
 function Say([string]$Message, [string]$Color = $Orange) {
     [Console]::WriteLine("$Color$Message$Reset")
 }
 function Step([string]$Name, [scriptblock]$Action) {
-    $frames = @("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
     $started = [Diagnostics.Stopwatch]::StartNew()
-    Say "  ◌  $Name" $Orange
-    & $Action
+    if ($Name -match "wizard") {
+        Say "  ◌  $Name" $Orange
+        & $Action
+    } else {
+        [IMOSInstallerLoader]::Start($Name)
+        try { & $Action *> $null } finally { [IMOSInstallerLoader]::Stop() }
+    }
     $started.Stop()
     [Console]::WriteLine("$Green✓$Reset  $Name  $Muted($([math]::Round($started.Elapsed.TotalSeconds, 1))s)$Reset")
 }
