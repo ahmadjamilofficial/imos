@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,57 @@ def _write_env_key(key: str, value: str) -> None:
     if not updated:
         new_lines.append(f"{key}={value}")
     ENV_PATH.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+    if os.name != "nt":
+        try:
+            os.chmod(ENV_PATH, 0o600)
+        except OSError:
+            pass
+
+
+def _remove_env_key(key: str) -> None:
+    if not ENV_PATH.exists():
+        return
+    lines = ENV_PATH.read_text(encoding="utf-8").splitlines()
+    remaining = [line for line in lines if not line.strip().startswith(f"{key}=")]
+    ENV_PATH.write_text("\n".join(remaining) + ("\n" if remaining else ""), encoding="utf-8")
+    if os.name != "nt":
+        try:
+            os.chmod(ENV_PATH, 0o600)
+        except OSError:
+            pass
+
+
+def _read_secret(provider: str, field: dict[str, Any], env: dict[str, str] | None = None) -> str:
+    env_name = _field_env_key(provider, field)
+    try:
+        import keyring
+        secret = keyring.get_password("imos.connections", env_name)
+        if secret:
+            return secret
+    except Exception:
+        pass
+    return str((env if env is not None else _read_env()).get(env_name, ""))
+
+
+def _write_secret(provider: str, field: dict[str, Any], value: str) -> None:
+    env_name = _field_env_key(provider, field)
+    try:
+        import keyring
+        keyring.set_password("imos.connections", env_name, value)
+        _remove_env_key(env_name)
+        return
+    except Exception:
+        _write_env_key(env_name, value)
+
+
+def _delete_secret(provider: str, field: dict[str, Any]) -> None:
+    env_name = _field_env_key(provider, field)
+    try:
+        import keyring
+        keyring.delete_password("imos.connections", env_name)
+    except Exception:
+        pass
+    _remove_env_key(env_name)
 
 
 VOICE_PROFILES = [
@@ -836,7 +888,7 @@ def runtime_adapter_configs() -> list[dict[str, Any]]:
         for field in entry.get("fields", []):
             key = field["key"]
             if field.get("secret"):
-                value = env.get(_field_env_key(provider, field), "")
+                value = _read_secret(provider, field, env)
             else:
                 value = values.get(key, field.get("default", ""))
             values[key] = value
@@ -919,7 +971,7 @@ def list_connections() -> list[dict[str, Any]]:
             key = field["key"]
             if field.get("secret"):
                 env_key = _field_env_key(provider, field)
-                secret = env.get(env_key, "")
+                secret = _read_secret(provider, field, env)
                 returned_values[key] = "***" + secret[-4:] if secret else ""
                 current = secret
             else:
@@ -956,7 +1008,7 @@ def upsert_connection(payload: dict[str, Any]) -> dict[str, Any]:
             raw_value = str(field["default"])
         if field.get("secret"):
             if raw_value and not raw_value.startswith("***"):
-                _write_env_key(_field_env_key(provider, field), raw_value)
+                _write_secret(provider, field, raw_value)
         else:
             stored_values[field["key"]] = raw_value
 
@@ -977,8 +1029,21 @@ def upsert_connection(payload: dict[str, Any]) -> dict[str, Any]:
 
 def delete_connection(connection_id: str) -> None:
     cfg = _config_root()
+    connections = cfg["automation"]["connections"]
+    target = next((item for item in connections if str(item.get("id")) == str(connection_id)), None)
+    if target:
+        provider = str(target.get("provider", "")).strip()
+        remaining_same_provider = [
+            item for item in connections
+            if str(item.get("id")) != str(connection_id) and str(item.get("provider", "")).strip() == provider
+        ]
+        if not remaining_same_provider:
+            entry = _find_catalog_entry(provider)
+            for field in (entry or {}).get("fields", []):
+                if field.get("secret"):
+                    _delete_secret(provider, field)
     cfg["automation"]["connections"] = [
-        item for item in cfg["automation"]["connections"]
+        item for item in connections
         if str(item.get("id")) != str(connection_id)
     ]
     cfg["automation"]["workflows"] = [
