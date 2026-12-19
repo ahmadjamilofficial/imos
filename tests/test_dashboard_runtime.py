@@ -41,9 +41,12 @@ def test_runtime_argument_redaction_handles_nested_credentials():
     value = _redact({
         "safe": "visible",
         "headers": {"Authorization": "Bearer abc.def.ghi"},
+        "note": "github_token=ghp_supersecret",
         "nested": [{"client_secret": "private"}],
     })
     assert value["safe"] == "visible"
     assert value["headers"]["Authorization"] == "[REDACTED]"
     assert value["nested"][0]["client_secret"] == "[REDACTED]"
     assert "abc.def.ghi" not in str(value)
+    assert value["note"] == "github_token=[REDACTED]"
+    assert "ghp_supersecret" not in str(value)
