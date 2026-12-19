@@ -11,21 +11,43 @@ The model chooses its next action from the user's goal and the results of previo
 - An API key for a supported tool-calling model provider, or a compatible local model server
 - Chromium for browser automation
 
-## Install from source
+## Install
+
+Use the maintained platform installer for normal use:
+
+### Windows PowerShell
+
+```powershell
+$installer = Join-Path $env:TEMP "imos-install.ps1"
+Invoke-WebRequest "https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1" -OutFile $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer
+```
+
+### macOS / Linux
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.sh -o imos-install.sh
+bash imos-install.sh
+```
+
+### Install from source (developers)
+
+### Install from source (developers)
 
 ```bash
 git clone https://github.com/ahmadjamilofficial/imos.git
 cd imos
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
+# macOS / Linux: source .venv/bin/activate
 python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 python -m pip install -e .
 python -m playwright install chromium
+imos init
 ```
 
-On Linux, Playwright may also require system browser libraries. See the [Playwright installation guide](https://playwright.dev/python/docs/browsers#install-system-dependencies).
-
+See [the installation guide](docs/installation.md) for platform-specific options and verification.
 ## First run
 
 Run the setup wizard:
