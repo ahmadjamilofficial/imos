@@ -1538,6 +1538,7 @@ async function saveIntegration(...pairs) {
 // ── WORKFLOWS ──
 async function loadTaskMonitor() {
   const grid = document.getElementById('task-monitor-grid');
+  if (!grid) return;
   try {
     const r = await api('/api/tasks');
     const items = (r.items||[]).slice(0,20);
@@ -1562,7 +1563,7 @@ async function loadTaskMonitor() {
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">${recentSteps}</div>
       </div>`;
     }).join('');
-  } catch(e) { grid.innerHTML = '<div class="empty"><p>'+e.message+'</p></div>'; }
+  } catch(e) { grid.innerHTML = '<div class="empty"><p>'+escapeHtml(e.message)+'</p></div>'; }
 }
 
 function renderConnectionCard(item, savedMap) {
