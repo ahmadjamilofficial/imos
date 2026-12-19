@@ -31,3 +31,8 @@ Use `imos agents add` to register an installed CLI agent with a workspace and ti
 ## Browser
 
 Use `imos browser attach` only after the user has enabled a local Chromium CDP endpoint. See [browser integration](browser-integration.md).
+
+
+## Dynamic voice
+
+The dashboard uses ElevenLabs-generated speech rather than generic browser text-to-speech. Configure the provider key and choose an account voice in the Voice panel. The secret is stored in the OS keyring when available, with a private local `.env` fallback. See [dynamic voice](voice.md).
