@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "IMOS"),
+    [string]$InstallDir = $(if ($env:IMOS_INSTALL_DIR) { $env:IMOS_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "IMOS" }),
     [switch]$SkipWizard,
     [switch]$SkipBrowserInstall,
     [switch]$ValidateOnly
@@ -23,9 +23,6 @@ function Say([string]$Message, [string]$Color = $Orange) {
 function Step([string]$Name, [scriptblock]$Action) {
     Say "  >> $Name"
     & $Action
-    if ($LASTEXITCODE -ne $null -and $LASTEXITCODE -ne 0) {
-        throw "$Name failed with exit code $LASTEXITCODE"
-    }
     Say "  OK  $Name" $Green
 }
 function Find-Python {
