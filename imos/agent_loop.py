@@ -83,6 +83,22 @@ class AgentLoop:
         "power_management",
     }
     SENSITIVE_READ_TOOLS = {"clipboard_read", "get_env", "registry_read"}
+    VCS_READ_METHODS = {
+        "list_repos", "get_repo_info", "get_file_content", "list_directory",
+        "list_commits", "get_commit_diff", "list_branches", "list_prs",
+        "get_pr_diff", "list_issues", "list_releases", "list_gists",
+        "search_code", "search_issues", "search_repos", "get_workflow_runs",
+    }
+    VCS_WRITE_METHODS = {
+        "create_repo", "create_file", "update_file", "delete_file", "create_commit",
+        "create_branch", "delete_branch", "merge_branch", "create_pr", "merge_pr",
+        "close_pr", "add_reviewers", "comment_on_pr", "create_issue", "close_issue",
+        "comment_on_issue", "add_labels", "assign_issue", "trigger_workflow",
+        "cancel_run", "create_release", "upload_release_asset", "create_gist",
+        "register_webhook",
+    }
+    MESSAGING_READ_METHODS = {"fetch_messages"}
+    MESSAGING_WRITE_METHODS = {"send_message"}
     DESTRUCTIVE_SHELL = re.compile(
         r"(^|[;&|\s])(rm\s+-[rf]{1,2}|rmdir|rd\s+/s|del\s+/[fq]|remove-item|"
         r"os\.remove|shutil\.rmtree|unlink|format(?:\s|$)|wipe|shutdown|restart-computer|"
@@ -97,6 +113,11 @@ class AgentLoop:
         self.os_adapter = registry.get("local_os") or next(iter(registry.get_by_type("os")), None)
         self.browser_adapter = registry.get("local_browser")
         self.tool_adapters = [adapter for adapter in (self.os_adapter, self.browser_adapter) if adapter is not None]
+        self.integration_adapters = []
+        for adapter_type in ("vcs", "messaging"):
+            for adapter in registry.get_by_type(adapter_type):
+                if getattr(adapter, "status", "connected") == "connected":
+                    self.integration_adapters.append(adapter)
         self.mcp_manager: Any = None
 
     @property
@@ -136,8 +157,18 @@ class AgentLoop:
         anthropic = getattr(self.model_adapter, "provider_name", "") == "anthropic"
         schemas: list[dict[str, Any]] = []
         tool_map: dict[str, tuple[str, str]] = {}
-        for adapter in self.tool_adapters:
-            for capability in adapter.capabilities:
+        for adapter in self.tool_adapters + self.integration_adapters:
+            if adapter in self.integration_adapters:
+                adapter_type = getattr(adapter, "adapter_type", "")
+                if adapter_type == "vcs":
+                    capabilities = sorted(self.VCS_READ_METHODS | self.VCS_WRITE_METHODS)
+                elif adapter_type == "messaging":
+                    capabilities = sorted(self.MESSAGING_READ_METHODS | self.MESSAGING_WRITE_METHODS)
+                else:
+                    capabilities = []
+            else:
+                capabilities = adapter.capabilities
+            for capability in capabilities:
                 method = getattr(adapter, capability, None)
                 if not callable(method) or capability.startswith("_") or capability in {"execute_javascript", "cookies"}:
                     continue
@@ -169,7 +200,12 @@ class AgentLoop:
                         "y": {"type": "integer"},
                         "amount": {"type": "integer"},
                     })
-                name = f"imos_{capability}" if adapter is self.os_adapter else f"imos_browser_{capability}"
+                if adapter is self.os_adapter:
+                    name = f"imos_{capability}"
+                elif adapter is self.browser_adapter:
+                    name = f"imos_browser_{capability}"
+                else:
+                    name = f"imos_{adapter.name}_{capability}"
                 input_schema = {"type": "object", "properties": properties, "required": required}
                 if anthropic:
                     schemas.append({"name": name, "description": description, "input_schema": input_schema})
@@ -495,7 +531,24 @@ class AgentLoop:
                 return value
         raise ValueError("Tool arguments must be a JSON object")
 
-    def _needs_confirmation(self, name: str, arguments: dict[str, Any]) -> str | None:
+    def _needs_confirmation(self, name: str, arguments: dict[str, Any], adapter_name: str | None = None) -> str | None:
+        if adapter_name and adapter_name not in {
+            getattr(self.os_adapter, "name", None), getattr(self.browser_adapter, "name", None)
+        }:
+            adapter = self.registry.get(adapter_name)
+            adapter_type = getattr(adapter, "adapter_type", "") if adapter is not None else ""
+            if adapter_type == "vcs":
+                if name in self.VCS_READ_METHODS:
+                    return None
+                if name in self.VCS_WRITE_METHODS:
+                    return f"GitHub operation {name} changes repository state and requires approval"
+                return f"Unclassified version-control operation {name} requires approval"
+            if adapter_type == "messaging":
+                if name in self.MESSAGING_READ_METHODS:
+                    return None
+                if name in self.MESSAGING_WRITE_METHODS:
+                    return "sending an external message requires explicit approval"
+                return f"Unclassified messaging operation {name} requires approval"
         if name in self.DESTRUCTIVE_TOOLS:
             return f"{name} changes or removes system data"
         if name in self.SENSITIVE_READ_TOOLS:
@@ -1008,7 +1061,7 @@ class AgentLoop:
             adapter = self.os_adapter if self.os_adapter and adapter_name == self.os_adapter.name else self.browser_adapter
         if adapter is None:
             return IMOSResult(task_id=str(uuid.uuid4()), adapter_name=adapter_name or "unknown", success=False, error=f"Adapter is unavailable: {adapter_name}")
-        confirmation = self._needs_confirmation(capability, arguments)
+        confirmation = self._needs_confirmation(capability, arguments, adapter_name=adapter_name)
         execution_context = dict(context)
         approved = bool(context.get("confirm"))
         if confirmation and not approved:
