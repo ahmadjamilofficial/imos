@@ -821,6 +821,7 @@ def get_voice_settings() -> dict[str, Any]:
     voice = cfg["automation"]["voice"]
     return {
         "enabled": bool(voice.get("enabled", True)),
+        "continuous_listening": bool(voice.get("continuous_listening", False)),
         "provider": str(voice.get("provider", "elevenlabs")).strip() or "elevenlabs",
         "voice": str(voice.get("voice", "21m00Tcm4TlvDq8ikWAM")).strip() or "21m00Tcm4TlvDq8ikWAM",
         "model": str(voice.get("model", "eleven_multilingual_v2")).strip() or "eleven_multilingual_v2",
@@ -830,10 +831,11 @@ def get_voice_settings() -> dict[str, Any]:
     }
 
 
-def save_voice_settings(*, enabled: bool, voice: str, rate: int, wake_words: list[str] | None = None, provider: str = "elevenlabs", model: str = "eleven_multilingual_v2") -> dict[str, Any]:
+def save_voice_settings(*, enabled: bool, voice: str, rate: int, wake_words: list[str] | None = None, provider: str = "elevenlabs", model: str = "eleven_multilingual_v2", continuous_listening: bool = False) -> dict[str, Any]:
     cfg = _config_root()
     cfg["automation"]["voice"] = {
         "enabled": bool(enabled),
+        "continuous_listening": bool(continuous_listening),
         "provider": provider if provider in {"elevenlabs"} else "elevenlabs",
         "voice": voice or "21m00Tcm4TlvDq8ikWAM",
         "model": model if model in {"eleven_multilingual_v2", "eleven_turbo_v2_5"} else "eleven_multilingual_v2",
