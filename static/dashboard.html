@@ -1548,6 +1548,15 @@ async function cancelAgentTask(taskId) {
   } catch(e) { toast('Could not cancel task: ' + e.message, 'error'); }
 }
 
+async function resumeAgentTask(taskId) {
+  try {
+    const result = await api('/api/tasks/' + encodeURIComponent(taskId) + '/resume', {method:'POST'});
+    toast('Task resumed in a new linked run');
+    if (result.response) lastAssistantResponse = result.response;
+    await loadTaskMonitor();
+  } catch(e) { toast('Could not resume task: ' + e.message, 'error'); }
+}
+
 // ── MODELS ──
 async function updateModelList() {
   await ensureModelCatalog();
@@ -1722,6 +1731,7 @@ async function loadTaskMonitor() {
         return `<span class="tag ${state}">${escapeHtml(step.agent||'Tool')} · ${escapeHtml(step.status||'pending')}</span>`;
       }).join(' ');
       const cancel = t.status==='running' ? `<button class="btn-voice secondary" onclick="cancelAgentTask('${escapeHtml(t.task_id)}')">Request cancellation</button>` : '';
+      const resume = ['interrupted','incomplete','error','cancelled'].includes(t.status) ? `<button class="btn-voice secondary" onclick="resumeAgentTask('${escapeHtml(t.task_id)}')">Resume safely</button>` : '';
       const error = t.error ? `<div class="item-card-desc" style="color:var(--red)">${escapeHtml(t.error)}</div>` : '';
       return `
       <div class="item-card">
@@ -1732,7 +1742,7 @@ async function loadTaskMonitor() {
         <div class="item-card-desc">${t.attempts||0} progress event(s) · ${t.updated_at?new Date(t.updated_at).toLocaleString():''}</div>
         <div class="item-card-desc">Active agent/tool: ${escapeHtml(active)} · ${completed} completed · ${failed} failed</div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">${recentSteps}</div>
-        ${error}${cancel}
+        ${error}<div style="display:flex;gap:8px;margin-top:8px">${cancel}${resume}</div>
       </div>`;
     }).join('');
   } catch(e) { grid.innerHTML = '<div class="empty"><p>'+escapeHtml(e.message)+'</p></div>'; }
