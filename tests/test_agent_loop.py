@@ -50,19 +50,41 @@ class FakeBrowserAdapter:
         return IMOSResult(task.task_id, self.name, True, output=output)
 
 
+class FakeVCSAdapter:
+    name = "github"
+    adapter_type = "vcs"
+    status = "connected"
+
+    def __init__(self) -> None:
+        self.created = []
+
+    async def get_repo_info(self, full_name: str):
+        return {"full_name": full_name}
+
+    async def create_repo(self, name: str, private: bool = True):
+        self.created.append({"name": name, "private": private})
+        return {"name": name, "created": True}
+
+    async def send(self, task):
+        action = task.metadata["action"]
+        output = await getattr(self, action)(**task.metadata["params"])
+        return IMOSResult(task.task_id, self.name, True, output=output)
+
+
 class FakeRegistry:
-    def __init__(self, adapter, browser=None, models=None, agents=None) -> None:
+    def __init__(self, adapter, browser=None, models=None, agents=None, integrations=None) -> None:
         self.adapter = adapter
         self.browser = browser
         self.models = list(models or [])
         self.agents = list(agents or [])
+        self.integrations = list(integrations or [])
 
     def get(self, name: str):
         if name == "local_os":
             return self.adapter
         if name == "local_browser":
             return self.browser
-        return None
+        return next((item for item in self.integrations if item.name == name), None)
 
     def get_by_type(self, adapter_type: str):
         if adapter_type == "os":
@@ -71,7 +93,7 @@ class FakeRegistry:
             return self.models
         if adapter_type == "agent":
             return self.agents
-        return []
+        return [item for item in self.integrations if item.adapter_type == adapter_type]
 
 
 class FakeModel:
@@ -608,3 +630,34 @@ def test_untrusted_mcp_server_requires_approval_even_for_read_only_annotated_too
     assert result.success is False
     assert "requires approval" in str(result.error)
     assert manager.called == []
+
+
+
+def test_agent_loop_exposes_native_github_reads_and_approval_gates_writes() -> None:
+    github = FakeVCSAdapter()
+    loop = AgentLoop(FakeRegistry(FakeOSAdapter(), integrations=[github]), FakeModel("imos_echo", {"value": "safe"}))
+    schemas, mapping = loop._tool_schemas()
+    names = {item.get("function", {}).get("name") for item in schemas}
+
+    assert "imos_github_get_repo_info" in names
+    assert "imos_github_create_repo" in names
+    assert mapping["imos_github_get_repo_info"] == ("github", "get_repo_info")
+
+    read = asyncio.run(loop._execute_tool(
+        "github", "get_repo_info", {"full_name": "owner/repo"}, {}, mapping
+    ))
+    assert read.success is True
+    assert read.output == {"full_name": "owner/repo"}
+
+    denied = asyncio.run(loop._execute_tool(
+        "github", "create_repo", {"name": "new-project"}, {}, mapping
+    ))
+    assert denied.success is False
+    assert "Approval required" in str(denied.error)
+    assert github.created == []
+
+    approved = asyncio.run(loop._execute_tool(
+        "github", "create_repo", {"name": "new-project"}, {"confirm": True}, mapping
+    ))
+    assert approved.success is True
+    assert github.created == [{"name": "new-project", "private": True}]
