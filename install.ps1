@@ -1,0 +1,229 @@
+[CmdletBinding()]
+param(
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "IMOS"),
+    [switch]$SkipWizard,
+    [switch]$SkipWakeAutostart,
+    [switch]$SkipBrowserInstall,
+    [switch]$ValidateOnly
+)
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+$RepoUrl = "https://github.com/ahmadjamilofficial/imos.git"
+$ArchiveUrl = "https://github.com/ahmadjamilofficial/imos/archive/refs/heads/main.zip"
+$BinDir = Join-Path $env:LOCALAPPDATA "IMOS\bin"
+$Esc = [char]27
+$Orange = "$Esc[38;5;208m"
+$Green = "$Esc[38;5;82m"
+$Red = "$Esc[38;5;196m"
+$Muted = "$Esc[38;5;245m"
+$Reset = "$Esc[0m"
+
+function Say([string]$Message, [string]$Color = $Orange) {
+    [Console]::WriteLine("$Color$Message$Reset")
+}
+function Step([string]$Name, [scriptblock]$Action) {
+    Say "  >> $Name"
+    & $Action
+    if ($LASTEXITCODE -ne $null -and $LASTEXITCODE -ne 0) {
+        throw "$Name failed with exit code $LASTEXITCODE"
+    }
+    Say "  OK  $Name" $Green
+}
+function Find-Python {
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        & py -3 --version *> $null
+        if ($LASTEXITCODE -eq 0) { return @("py", "-3") }
+    }
+    if (Get-Command python -ErrorAction SilentlyContinue) {
+        & python --version *> $null
+        if ($LASTEXITCODE -eq 0) { return @("python") }
+    }
+    throw "Python 3.10 or newer was not found. Install Python and enable Add Python to PATH."
+}
+function Test-Checkout([string]$Path) {
+    return (Test-Path (Join-Path $Path "setup.py")) -and
+           (Test-Path (Join-Path $Path "imos\cli.py")) -and
+           (Test-Path (Join-Path $Path "requirements.txt"))
+}
+try {
+    Write-Host ""
+    Say "============================================================"
+    Say "  IMOS INSTALLER"
+    Say "  Reliable Windows setup | orange terminal interface" $Muted
+    Say "============================================================"
+    if ($ValidateOnly) {
+        $pythonCommand = Find-Python
+        Say "PowerShell engine parsed; Python launcher found: $($pythonCommand -join ' ')" $Green
+        exit 0
+    }
+
+    $pythonCommand = Find-Python
+    if ($pythonCommand[0] -eq "py") {
+        $pythonVersion = & py -3 -c "import sys; print('%d.%d' % sys.version_info[:2])"
+    } else {
+        $pythonVersion = & python -c "import sys; print('%d.%d' % sys.version_info[:2])"
+    }
+    if ($LASTEXITCODE -ne 0) { throw "Unable to determine Python version." }
+    $version = [version]($pythonVersion.Trim() + ".0")
+    if ($version -lt [version]"3.10.0") { throw "Python 3.10 or newer is required; found $pythonVersion." }
+    Say "Python $pythonVersion detected" $Green
+
+    $InstallDir = [Environment]::ExpandEnvironmentVariables($InstallDir)
+    $parent = Split-Path -Parent $InstallDir
+    if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+
+    if (Test-Path $InstallDir) {
+        if (-not (Test-Checkout $InstallDir) -and (Get-ChildItem -Force -LiteralPath $InstallDir | Measure-Object).Count -gt 0) {
+            $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+            $InstallDir = "$InstallDir-$stamp"
+            Say "Existing target is not an IMOS checkout. Preserving it and using $InstallDir" $Muted
+            New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
+        }
+    } else {
+        New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
+    }
+
+    if (-not (Test-Checkout $InstallDir)) {
+        $stage = Join-Path $env:TEMP ("imos-stage-" + [guid]::NewGuid().ToString("N"))
+        $zip = "$stage.zip"
+        try {
+            if (Get-Command git -ErrorAction SilentlyContinue) {
+                if ((Get-ChildItem -Force -LiteralPath $InstallDir | Measure-Object).Count -eq 0) {
+                    Remove-Item -LiteralPath $InstallDir -Force
+                    Step "Cloning IMOS repository" {
+                        git clone --depth 1 $RepoUrl $InstallDir
+                        if ($LASTEXITCODE -ne 0) { throw "Git clone failed." }
+                    }
+                } else {
+                    throw "The selected installation directory is not empty and is not a valid IMOS checkout."
+                }
+            } else {
+                Step "Downloading IMOS source archive" {
+                    Invoke-WebRequest -UseBasicParsing -Uri $ArchiveUrl -OutFile $zip
+                    Expand-Archive -LiteralPath $zip -DestinationPath $stage -Force
+                    $source = Join-Path $stage "imos-main"
+                    if (-not (Test-Checkout $source)) { throw "Archive does not contain the expected IMOS files." }
+                    Copy-Item -Path (Join-Path $source "*") -Destination $InstallDir -Recurse -Force
+                }
+            }
+        } finally {
+            Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if (-not (Test-Checkout $InstallDir)) { throw "Repository validation failed: required IMOS files are missing." }
+    Say "Source ready: $InstallDir" $Green
+
+    $venvPython = Join-Path $InstallDir "venv\Scripts\python.exe"
+    if (-not (Test-Path $venvPython)) {
+        Step "Creating virtual environment" {
+            if ($pythonCommand[0] -eq "py") { & py -3 -m venv (Join-Path $InstallDir "venv") }
+            else { & python -m venv (Join-Path $InstallDir "venv") }
+            if ($LASTEXITCODE -ne 0) { throw "Virtual environment creation failed." }
+        }
+    } else { Say "Reusing existing virtual environment" $Green }
+
+    Step "Upgrading pip" {
+        & $venvPython -m pip install --upgrade pip
+        if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
+    }
+    Step "Installing project dependencies" {
+        & $venvPython -m pip install -r (Join-Path $InstallDir "requirements.txt")
+        if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
+    }
+    Step "Installing IMOS CLI" {
+        & $venvPython -m pip install -e $InstallDir
+        if ($LASTEXITCODE -ne 0) { throw "IMOS package installation failed." }
+    }
+    if (-not $SkipBrowserInstall) {
+        Step "Installing Playwright Chromium" {
+            & $venvPython -m playwright install chromium
+            if ($LASTEXITCODE -ne 0) { throw "Playwright browser installation failed." }
+        }
+    } else { Say "Skipping browser installation." $Muted }
+
+    $env:IMOS_HOME = $InstallDir
+    $env:PYTHONPATH = $InstallDir
+    if (-not (Test-Path (Join-Path $InstallDir ".env"))) {
+        $example = Join-Path $InstallDir ".env.example"
+        if (Test-Path $example) { Copy-Item $example (Join-Path $InstallDir ".env") }
+        else { New-Item -ItemType File -Path (Join-Path $InstallDir ".env") | Out-Null }
+    }
+    Step "Initialising IMOS configuration" {
+        Push-Location $InstallDir
+        try {
+            & $venvPython -c "from pathlib import Path; from setup.bootstrap import initialize_imos_runtime, print_bootstrap_summary; print_bootstrap_summary(initialize_imos_runtime(Path.cwd()))"
+            if ($LASTEXITCODE -ne 0) { throw "IMOS bootstrap failed." }
+        } finally { Pop-Location }
+    }
+
+    if (-not (Test-Path $BinDir)) { New-Item -ItemType Directory -Path $BinDir -Force | Out-Null }
+    $launcher = Join-Path $BinDir "imos.cmd"
+    $launcherContent = "@echo off" + [Environment]::NewLine + '"' + $venvPython + '" -m imos.cli %*' + [Environment]::NewLine
+    Set-Content -LiteralPath $launcher -Value $launcherContent -Encoding ASCII
+    Say "Created launcher: $launcher" $Green
+
+    $oldPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    $entries = @($oldPath -split ";" | Where-Object { $_ -and $_.TrimEnd("\") -ine $BinDir.TrimEnd("\") })
+    [Environment]::SetEnvironmentVariable("Path", (($entries + $BinDir) -join ";"), "User")
+    Say "Registered launcher directory in user PATH" $Green
+
+    Step "Checking CLI entry point" {
+        & $venvPython -m imos.cli --help
+        if ($LASTEXITCODE -ne 0) { throw "CLI entry point check failed." }
+    }
+    Step "Checking MCP commands" {
+        & $venvPython -m imos.cli mcp --help
+        if ($LASTEXITCODE -ne 0) { throw "MCP command check failed." }
+    }
+    Step "Checking wake commands" {
+        & $venvPython -m imos.cli wake --help
+        if ($LASTEXITCODE -ne 0) { throw "Wake command check failed." }
+    }
+    Step "Checking runtime status" {
+        & $venvPython -m imos.cli status
+        if ($LASTEXITCODE -ne 0) { throw "Runtime status check failed." }
+    }
+    if (-not $SkipWakeAutostart) {
+        Step "Installing wake listener startup entry" {
+            & $venvPython -m imos.cli wake install
+            if ($LASTEXITCODE -ne 0) { throw "Wake startup installation failed." }
+        }
+    } else { Say "Skipping wake listener startup entry." $Muted }
+
+    Step "Installing MCP integration" {
+        & $venvPython -m imos.cli mcp install
+        if ($LASTEXITCODE -ne 0) { throw "MCP integration installation failed." }
+    }
+
+    if (-not $SkipWizard) {
+        $answer = Read-Host "Run first-time setup wizard (models, services, integrations)? [Y/n]"
+        if ($answer -notmatch "^(n|no)$") {
+            Step "Running first-time setup wizard" {
+                Push-Location $InstallDir
+                try {
+                    & $venvPython -c "from pathlib import Path; from setup.wizard import run_setup_wizard; root=Path.cwd(); run_setup_wizard(root, root, forced=True)"
+                    if ($LASTEXITCODE -ne 0) { throw "Setup wizard failed." }
+                } finally { Pop-Location }
+            }
+        }
+    } else { Say "Skipping first-time setup wizard." $Muted }
+
+    Write-Host ""
+    Say "============================================================"
+    Say "  IMOS INSTALLATION COMPLETED" $Green
+    Say "============================================================"
+    Write-Host "  Install directory : $InstallDir"
+    Write-Host "  Start IMOS        : imos"
+    Write-Host "  Dashboard         : http://127.0.0.1:7070"
+    Write-Host "  Services          : /services"
+    Write-Host "  Repository        : $RepoUrl"
+    Say "Open a new terminal window before running imos." $Muted
+    exit 0
+}
+catch {
+    Write-Host ""
+    Say ("[ERROR] " + $_.Exception.Message) $Red
+    Say "Installation stopped. No success message was emitted." $Red
+    exit 1
+}
