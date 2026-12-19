@@ -327,8 +327,12 @@ def api_tasks():
         for row in rows:
             progress = row.get("progress", []) or []
             plan = [
-                {"agent": str(step)[:120], "status": "completed"}
-                for step in progress if isinstance(step, str)
+                {
+                    "agent": str(step.get("summary", "Tool progress"))[:120],
+                    "status": "completed",
+                    "at": step.get("at"),
+                } if isinstance(step, dict) else {"agent": str(step)[:120], "status": "completed"}
+                for step in progress
             ]
             items.append({
                 "task_id": row.get("task_id"),
@@ -338,7 +342,7 @@ def api_tasks():
                 "attempts": len(progress),
                 "updated_at": row.get("updated_at"),
                 "plan": plan[-20:],
-                "progress": progress[-20:],
+                "progress": [step.get("summary", "") if isinstance(step, dict) else str(step) for step in progress[-20:]],
                 "error": row.get("error"),
             })
         return jsonify({"ok": True, "items": items})
