@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_URL="https://github.com/Ahmadjamil888/connect.git"
+REPO_URL="https://github.com/ahmadjamilofficial/imos.git"
 INSTALL_DIR="${IMOS_INSTALL_DIR:-$HOME/imos}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -59,7 +59,7 @@ else
   else
     command -v curl >/dev/null 2>&1 || fail "curl is required when git is unavailable"
     TMP="$(mktemp)"
-    progress "Downloading repository archive" curl -fsSL "https://github.com/Ahmadjamil888/connect/archive/refs/heads/main.tar.gz" -o "$TMP"
+    progress "Downloading repository archive" curl -fsSL "https://github.com/ahmadjamilofficial/imos/archive/refs/heads/main.tar.gz" -o "$TMP"
     progress "Extracting repository archive" tar -xzf "$TMP" --strip-components=1 -C "$REPO_DIR"
     rm -f "$TMP"
   fi
