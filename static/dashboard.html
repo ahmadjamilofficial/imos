@@ -1534,14 +1534,26 @@ async function loadWorkflows() {
     const r = await api('/api/tasks');
     const items = (r.items||[]).slice(0,20);
     if (!items.length) { grid.innerHTML = '<div class="empty"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><p>No workflows run yet. Chat with IMOS to create tasks.</p></div>'; return; }
-    grid.innerHTML = items.map(t=>`
+    grid.innerHTML = items.map(t=>{
+      const plan = Array.isArray(t.plan) ? t.plan : [];
+      const completed = plan.filter(step=>step.status==='completed').length;
+      const failed = plan.filter(step=>step.status==='failed').length;
+      const active = t.active_agent || plan.find(step=>step.status==='running')?.agent || 'Idle';
+      const recentSteps = plan.slice(-6).map(step=>{
+        const state = step.status==='completed'?'green':step.status==='failed'?'red':'';
+        return `<span class="tag ${state}">${escapeHtml(step.agent||'Tool')} · ${escapeHtml(step.status||'pending')}</span>`;
+      }).join(' ');
+      return `
       <div class="item-card">
         <div class="item-card-header">
-          <div class="item-card-name" style="font-size:12px">${(t.objective||'').slice(0,60)}</div>
-          <span class="tag ${t.status==='completed'?'green':t.status==='running'?'':'red'}">${t.status}</span>
+          <div class="item-card-name" style="font-size:12px">${escapeHtml((t.objective||'').slice(0,60))}</div>
+          <span class="tag ${t.status==='completed'?'green':t.status==='running'?'':'red'}">${escapeHtml(t.status)}</span>
         </div>
         <div class="item-card-desc">${t.attempts||0} attempt(s) · ${t.updated_at?new Date(t.updated_at).toLocaleString():''}</div>
-      </div>`).join('');
+        <div class="item-card-desc">Active agent/tool: ${escapeHtml(active)} · ${completed} completed · ${failed} failed</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">${recentSteps}</div>
+      </div>`;
+    }).join('');
   } catch(e) { grid.innerHTML = '<div class="empty"><p>'+e.message+'</p></div>'; }
 }
 
