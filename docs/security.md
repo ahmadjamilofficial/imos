@@ -8,6 +8,10 @@
 - Do not put credentials in prompts, user memories, source code, YAML profiles or issue reports.
 - Rotate any credential that may have been committed to an older repository revision.
 
+## Dashboard network boundary
+
+The Flask dashboard binds to `127.0.0.1` by default and is intended for local-machine use. Do not expose its privileged APIs directly to a LAN or the public internet. Remote access requires a separately secured deployment with authentication, TLS, origin/CSRF protections and network controls.
+
 ## Computer and browser permissions
 
 - Destructive file operations, sensitive reads, system changes, startup automation and consequential browser actions require approval.
