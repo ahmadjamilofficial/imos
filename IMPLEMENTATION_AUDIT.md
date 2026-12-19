@@ -19,7 +19,7 @@ This is a material integration step, not a claim that every planned feature is c
 | Event-loop lifecycle | Flask dashboard owns one long-lived asyncio loop thread for configured adapters; it does not create a fresh loop for every chat turn | Process restart still interrupts an active turn |
 | Sessions and tasks | Dashboard sessions, task history, cancellation requests and recovery journal use the canonical session runtime and SQLite task journal | Journal records interruption; it is not a durable background worker queue |
 | Approval UI | Pending consequential actions appear in a dashboard approval dock; each action requires an explicit decision and times out denied | Approval argument display redacts credential-like fields |
-| Task monitor | Dashboard displays canonical task status and recorded tool-progress summaries; running tasks expose cooperative cancellation | Progress is summary-level, not a full parent/child agent trace or live token stream |
+| Task monitor | Dashboard displays canonical task status and recorded tool-progress summaries; running tasks expose cooperative cancellation and interrupted/incomplete tasks can be resumed as linked runs | Progress is summary-level, not a full parent/child agent trace or live token stream |
 | Gmail/GitHub tools | Explicitly allowlisted connected messaging and VCS operations are available to the AgentLoop; external writes/sends remain approval-gated | Gmail currently uses IMAP/SMTP credentials, not OAuth Gmail API |
 | Dynamic voice | Server-side ElevenLabs voice discovery and generated MP3 speech; account voices are loaded dynamically and audio is streamed through Flask | Requires a user-supplied ElevenLabs key and local browser audio permission |
 | Voice privacy | Voice key uses the OS keyring when available and a private `.env` fallback; browser output does not use generic `speechSynthesis`; microphone input is click-to-talk | Continuous wake-word listening is not started automatically |
@@ -46,7 +46,7 @@ This is a material integration step, not a claim that every planned feature is c
 - [x] Approval checks for destructive OS actions, sensitive reads, browser submissions/uploads and selected high-impact actions.
 - [x] Canonical dashboard chat, sessions and task journal now use the same runtime factory as the CLI.
 - [x] Dashboard approval dock with explicit approve/deny, timeout-deny behavior and redacted arguments.
-- [x] Dashboard task monitor reads canonical task records and exposes cooperative cancellation.
+- [x] Dashboard task monitor reads canonical task records and exposes cooperative cancellation and safe resume for interrupted/incomplete tasks.
 - [ ] Durable worker queue, worker leasing, restart-safe continuation and idempotent external side effects.
 - [ ] Full parent/child agent activity, live tool-state and audit-log visualization.
 - [ ] End-to-end integration tests for crash/restart, cancellation during external operations, and safe resume.
