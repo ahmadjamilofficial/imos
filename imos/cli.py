@@ -145,9 +145,9 @@ def _run_pip_uninstall() -> dict[str, object]:
 
 
 async def _build_orchestrator() -> IMOSOrchestrator:
-    registry = AdapterRegistry()
-    await registry.auto_discover()
-    return IMOSOrchestrator(registry)
+    from imos.runtime_factory import build_orchestrator
+
+    return await build_orchestrator()
 
 
 async def _build_runtime() -> IMOSSessionRuntime:
