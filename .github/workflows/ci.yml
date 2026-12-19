@@ -55,6 +55,8 @@ jobs:
           PY
       - name: Verify CLI entrypoint
         run: python -m imos.cli --help
+      - name: Verify every CLI command and subcommand help
+        run: python -m pytest tests/test_cli_commands.py tests/test_windows_adapter_smoke.py -q
       - name: Verify new runtime management commands
         run: |
           imos mcp --help
