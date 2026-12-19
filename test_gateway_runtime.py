@@ -176,7 +176,7 @@ def test_canvas_node_and_message_tools():
     node = runtime.nodes.register_node(pair.output["pair_code"], pair.output["pair_secret"], "Pixel", "android")
     listed = runtime.execute_tool(session_id, "nodes_list", {})
     assert listed.ok is True and listed.output
-    runtime.nodes.update_location(node["node_id"], {"lat": 1.0, "lng": 2.0})
+    runtime.nodes.update_location(node["node_id"], {"lat": 1.0, "lng": 2.0}, node["node_token"])
     location = runtime.execute_tool(session_id, "node_location", {"node_id": node["node_id"]})
     assert location.ok is True and location.output["lat"] == 1.0
     delivered = runtime.execute_tool(session_id, "message_send", {"target": f"session:{session_id}", "content": "hello session"})
@@ -380,10 +380,13 @@ def test_clerk_auth_manager_local_session_validation():
     manager = ClerkAuthManager(scratch, "pk_test_bmVhdC1zcGFuaWVsLTExLmNsZXJrLmFjY291bnRzLmRldiQ", True, "hook-secret")
     manager.verify_clerk_token = lambda token: {"sub": "user_123", "sid": "sess_abc"}  # type: ignore[method-assign]
     state = manager.complete_login("jwt-token", "user@example.com")
-    assert state.local_session_id == "sess_abc"
-    assert manager.validate_cookie("connect_session=sess_abc") is True
+    assert state.local_session_id != "sess_abc"
+    assert state.local_session_hash
+    assert manager.validate_cookie(f"imos_session={state.local_session_id}") is True
+    assert manager.validate_cookie("connect_session=sess_abc") is False
     assert manager.validate_bearer("Bearer hook-secret") is True
-    assert manager.request_authenticated({"Cookie": "connect_session=sess_abc"}) is True
+    assert manager.request_authenticated({"Cookie": f"imos_session={state.local_session_id}"}) is True
+    assert manager.request_authenticated({"Authorization": "Bearer hook-secret"}) is False
     manager.clear_state()
     shutil.rmtree(scratch, ignore_errors=True)
 
