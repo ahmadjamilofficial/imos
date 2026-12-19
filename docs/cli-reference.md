@@ -329,7 +329,7 @@ More options:
 ```bash
 imos agents add my-agent \
   --command agent-cli \
-  --arg --quiet \
+  --arg=--quiet \
   --workspace ./project \
   --prompt-mode stdin \
   --timeout 600 \
