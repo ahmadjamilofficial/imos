@@ -7,6 +7,7 @@ from typing import Any, Dict
 from urllib.parse import parse_qs, urlparse
 
 from gateway_runtime.node_client import render_node_client_html
+from gateway_runtime.node_pairing import MAX_LOCATION_PAYLOAD_BYTES, MAX_NODE_PAYLOAD_BYTES
 from gateway_runtime.runtime import AgentRuntime
 
 
