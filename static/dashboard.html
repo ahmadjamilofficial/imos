@@ -1438,6 +1438,11 @@ async function loadVoiceSettings() {
       voiceSelect.value = settings.voice;
     } else if (availableVoices.length) {
       voiceSelect.value = availableVoices[0].voice_id;
+      await api('/api/voice/config', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({enabled: settings.enabled !== false, voice: voiceSelect.value, model: settings.model || 'eleven_multilingual_v2'})
+      });
     } else {
       voiceSelect.value = '21m00Tcm4TlvDq8ikWAM';
     }
