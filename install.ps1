@@ -167,6 +167,9 @@ try {
     $launcherContent = "@echo off" + [Environment]::NewLine + '"' + $venvPython + '" -m imos.cli %*' + [Environment]::NewLine
     Set-Content -LiteralPath $launcher -Value $launcherContent -Encoding ASCII
     Say "Created launcher: $launcher" $Green
+    $clearLauncher = Join-Path $BinDir "clear.cmd"
+    Set-Content -LiteralPath $clearLauncher -Value ("@echo off" + [Environment]::NewLine + "cls" + [Environment]::NewLine) -Encoding ASCII
+    Say "Created CMD clear alias: $clearLauncher" $Green
 
     $oldPath = [Environment]::GetEnvironmentVariable("Path", "User")
     $entries = @($oldPath -split ";" | Where-Object { $_ -and $_.TrimEnd("\") -ine $BinDir.TrimEnd("\") })
