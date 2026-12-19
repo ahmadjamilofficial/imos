@@ -1032,11 +1032,14 @@ async function loadChatTranscript(sessionId) {
 
 async function initializeChatSession() {
   try {
-    const settings = await api('/api/settings');
-    const activeSessionId = settings.active_session && settings.active_session.session_id ? settings.active_session.session_id : '';
-    const promptField = document.getElementById('model-system-prompt');
-    if (promptField) promptField.value = settings.system_prompt || '';
-    persistChatSessionId(chatSessionId || activeSessionId);
+    if (!chatSessionId) {
+      const created = await api('/api/sessions', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({name:'dashboard-default'})
+      });
+      persistChatSessionId(created.session?.session_id || '');
+    }
     await loadChatTranscript(chatSessionId);
   } catch (e) {
     renderWelcomeState();
@@ -1099,9 +1102,11 @@ async function sendChat() {
         try {
           const d = JSON.parse(line.slice(5).trim());
           if (d.type === 'token') {
-            fullText += d.text || '';
+            fullText += d.token || '';
             bubble.innerHTML = renderMessageHtml(fullText);
             document.getElementById('chat-messages').scrollTop = 99999;
+          } else if (d.type === 'error') {
+            throw new Error(d.error || 'Agent runtime failed');
           } else if (d.type === 'done') {
             if (d.session_id) persistChatSessionId(d.session_id);
             lastAssistantResponse = d.text || d.response || fullText;
@@ -1152,6 +1157,8 @@ document.addEventListener('DOMContentLoaded', () => {
   loadStats();
   statsInterval = setInterval(loadStats, 5000);
   loadModelStatus();
+  loadApprovals();
+  setInterval(loadApprovals, 1500);
 });
 
 // ── SHELL ──
@@ -1492,6 +1499,47 @@ function sendVoiceTranscript() {
   sendChatText(text);
 }
 
+async function loadApprovals() {
+  const dock = document.getElementById('approval-dock');
+  if (!dock) return;
+  try {
+    const r = await api('/api/approvals');
+    const items = r.items || [];
+    if (!items.length) { dock.style.display = 'none'; dock.innerHTML = ''; return; }
+    dock.style.display = 'block';
+    dock.innerHTML = '<div class="card"><div class="card-title">Action approval required</div><div class="card-desc">IMOS is paused until you approve or deny each consequential action.</div>' +
+      items.map(item => `<div class="approval-card">
+        <div style="font-weight:600;margin-bottom:6px">${escapeHtml(item.capability)}</div>
+        <div class="card-desc">${escapeHtml(item.reason)}</div>
+        <pre style="white-space:pre-wrap;max-height:120px;overflow:auto;font-size:11px;color:var(--text2);margin-top:8px">${escapeHtml(JSON.stringify(item.arguments || {}, null, 2))}</pre>
+        <div class="approval-actions">
+          <button class="btn-primary" onclick="resolveApproval('${item.id}',true)">Approve once</button>
+          <button class="btn-voice secondary" onclick="resolveApproval('${item.id}',false)">Deny</button>
+        </div>
+      </div>`).join('') + '</div>';
+  } catch(e) {}
+}
+
+async function resolveApproval(id, approved) {
+  try {
+    await api('/api/approvals/' + encodeURIComponent(id), {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({approved})
+    });
+    toast(approved ? 'Action approved once' : 'Action denied');
+    await loadApprovals();
+  } catch(e) { toast('Approval could not be resolved: ' + e.message, 'error'); }
+}
+
+async function cancelAgentTask(taskId) {
+  try {
+    await api('/api/tasks/' + encodeURIComponent(taskId) + '/cancel', {method:'POST'});
+    toast('Cancellation requested');
+    await loadTaskMonitor();
+  } catch(e) { toast('Could not cancel task: ' + e.message, 'error'); }
+}
+
 // ── MODELS ──
 async function updateModelList() {
   await ensureModelCatalog();
@@ -1665,15 +1713,18 @@ async function loadTaskMonitor() {
         const state = step.status==='completed'?'green':step.status==='failed'?'red':'';
         return `<span class="tag ${state}">${escapeHtml(step.agent||'Tool')} · ${escapeHtml(step.status||'pending')}</span>`;
       }).join(' ');
+      const cancel = t.status==='running' ? `<button class="btn-voice secondary" onclick="cancelAgentTask('${escapeHtml(t.task_id)}')">Request cancellation</button>` : '';
+      const error = t.error ? `<div class="item-card-desc" style="color:var(--red)">${escapeHtml(t.error)}</div>` : '';
       return `
       <div class="item-card">
         <div class="item-card-header">
           <div class="item-card-name" style="font-size:12px">${escapeHtml((t.objective||'').slice(0,60))}</div>
           <span class="tag ${t.status==='completed'?'green':t.status==='running'?'':'red'}">${escapeHtml(t.status)}</span>
         </div>
-        <div class="item-card-desc">${t.attempts||0} attempt(s) · ${t.updated_at?new Date(t.updated_at).toLocaleString():''}</div>
+        <div class="item-card-desc">${t.attempts||0} progress event(s) · ${t.updated_at?new Date(t.updated_at).toLocaleString():''}</div>
         <div class="item-card-desc">Active agent/tool: ${escapeHtml(active)} · ${completed} completed · ${failed} failed</div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">${recentSteps}</div>
+        ${error}${cancel}
       </div>`;
     }).join('');
   } catch(e) { grid.innerHTML = '<div class="empty"><p>'+escapeHtml(e.message)+'</p></div>'; }
@@ -1948,5 +1999,6 @@ async function loadSettings() {
 // ── INIT ──
 updateModelList();
 </script>
+<div id="approval-dock" class="approval-dock" aria-live="polite"></div>
 </body>
 </html>
