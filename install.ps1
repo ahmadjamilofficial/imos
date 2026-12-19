@@ -26,13 +26,15 @@ function Step([string]$Name, [scriptblock]$Action) {
     Say "  OK  $Name" $Green
 }
 function Find-Python {
-    if (Get-Command py -ErrorAction SilentlyContinue) {
-        & py -3 --version *> $null
-        if ($LASTEXITCODE -eq 0) { return @("py", "-3") }
-    }
+    # Prefer the interpreter selected on PATH (including actions/setup-python),
+    # then fall back to the Windows py launcher.
     if (Get-Command python -ErrorAction SilentlyContinue) {
         & python --version *> $null
         if ($LASTEXITCODE -eq 0) { return @("python") }
+    }
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        & py -3 --version *> $null
+        if ($LASTEXITCODE -eq 0) { return @("py", "-3") }
     }
     throw "Python 3.10 or newer was not found. Install Python and enable Add Python to PATH."
 }
