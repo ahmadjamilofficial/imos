@@ -373,12 +373,12 @@ def api_approvals():
 @app.route("/api/approvals/<approval_id>", methods=["POST"])
 def api_approval_resolve(approval_id: str):
     body = request.get_json(force=True, silent=True) or {}
-    if "approved" not in body:
-        return jsonify({"ok": False, "error": "approved must be supplied"}), 400
-    resolved = _agent_runtime.approvals.resolve(approval_id, bool(body.get("approved")))
+    if not isinstance(body.get("approved"), bool):
+        return jsonify({"ok": False, "error": "approved must be a JSON boolean"}), 400
+    resolved = _agent_runtime.approvals.resolve(approval_id, body["approved"])
     if not resolved:
         return jsonify({"ok": False, "error": "Approval is no longer pending."}), 404
-    return jsonify({"ok": True, "approval_id": approval_id, "approved": bool(body.get("approved"))})
+    return jsonify({"ok": True, "approval_id": approval_id, "approved": body["approved"]})
 
 
 @app.route("/api/workflows", methods=["GET"])
