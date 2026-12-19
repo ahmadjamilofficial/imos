@@ -2,103 +2,110 @@
 
 Audit date: 2026-12-19  
 Repository: `ahmadjamilofficial/imos`  
-Audited ref: `main` at `5a657fe3d8940c395b1a434f557bbe032aea82e7`
+Audited branch: `main`
 
 ## Executive summary
 
-IMOS is an existing, substantial Python desktop-agent and gateway codebase. It already contains a model-directed tool loop, OS and browser adapters, an MCP client/server, a durable SQLite task journal, session recovery, local memory, specialist skill management, multiple dashboards, provider adapters, and Linux/Windows CI workflows.
+IMOS is being evolved in place. The implementation now has one canonical model-directed runtime factory shared by the CLI and dashboard chat, a persistent asyncio loop for dashboard requests, canonical sessions and task journaling, an explicit dashboard approval queue, and a dynamically generated ElevenLabs speech-output path.
 
-The repository should be evolved in place. A rewrite would discard useful existing functionality and duplicate systems already present.
+This is a material integration step, not a claim that every planned feature is complete. The dashboard's chat/session/task/approval path is unified with the CLI AgentLoop. Some standalone dashboard utilities still use their existing service classes. OAuth-backed Gmail, resilient background workers, complete payment/Workspace workflows, and physical-device acceptance remain open.
 
-The latest recorded GitHub Actions runs inspected during this audit were:
-- Linux CI: successful for commit `5a657fe3d8940c395b1a434f557bbe032aea82e7`.
-- Windows runtime smoke: successful for the same commit.
+## Delivered in this implementation
 
-These are hosted CI results, not proof of operation on a user's physical Windows desktop or with the user's own credentials.
-
-## Existing implementation map
-
-| Area | Existing implementation | Audit status |
+| Area | Delivered behavior | Verification boundary |
 |---|---|---|
-| Model/tool loop | `imos/agent_loop.py`, provider adapters | Present; provider/model support is bounded |
-| Orchestration | `imos/orchestrator.py`, `imos/registry.py` | Present |
-| Desktop/OS tools | `imos/adapters/os/os_control_adapter.py` | Present; local OS permissions and dependencies required |
-| Browser | `imos/adapters/webapps/browser_adapter.py` | Present; Playwright Chromium and opt-in local CDP |
-| Durable task journal | `imos/task_store.py` | Present; SQLite, progress, cancellation and interrupted-task marking |
-| Session recovery | `imos/session_runtime.py`, runtime docs | Present; resume re-inspects live state |
-| MCP | `imos/mcp_client.py`, `imos/mcp_server.py` | Present; stdio and Streamable HTTP |
-| Local memory | `imos/context.py`, `imos/task_store.py` and memory modules | Present; lightweight local retrieval, not vector memory |
-| GitHub | `imos/adapters/vcs/github_adapter.py` | Adapter methods exist; not exposed as native tools by the primary AgentLoop |
-| Email | `imos/adapters/messaging/email_adapter.py` | Limited SMTP notification and IMAP retrieval; not a complete Gmail client-reply workflow |
-| Google Workspace | `imos/adapters/webapps/google_workspace_adapter.py` | Client initialization exists; full Gmail/Drive/Calendar action surface is not implemented there |
-| Payments | `imos/adapters/payments/` | Provider adapters exist; each operation needs explicit authorization and sandbox testing |
-| Voice/media | gateway media and voice modules | Partial provider-backed capabilities; local device acceptance remains necessary |
-| Task dashboard | `dashboard/`, `gateway_runtime/dashboard.py`, `static/dashboard.html` | Multiple UI surfaces exist; needs consolidation and end-to-end verification |
-| Windows packaging | setup scripts and Windows workflow | Present; installed-machine validation remains outstanding |
+| Canonical runtime factory | `imos/runtime_factory.py` builds the same `AdapterRegistry`, `IMOSOrchestrator`, and `IMOSSessionRuntime` for CLI and dashboard chat | CI verifies construction and code paths; provider credentials still need local verification |
+| Dashboard chat | Chat turns now use the canonical AgentLoop and multi-turn tool execution rather than the old `IMOSRuntime` chat method | The old runtime remains for some standalone dashboard utilities |
+| Event-loop lifecycle | Flask dashboard owns one long-lived asyncio loop thread for configured adapters; it does not create a fresh loop for every chat turn | Process restart still interrupts an active turn |
+| Sessions and tasks | Dashboard sessions, task history, cancellation requests and recovery journal use the canonical session runtime and SQLite task journal | Journal records interruption; it is not a durable background worker queue |
+| Approval UI | Pending consequential actions appear in a dashboard approval dock; each action requires an explicit decision and times out denied | Approval argument display redacts credential-like fields |
+| Task monitor | Dashboard displays canonical task status and recorded tool-progress summaries; running tasks expose cooperative cancellation | Progress is summary-level, not a full parent/child agent trace or live token stream |
+| Gmail/GitHub tools | Explicitly allowlisted connected messaging and VCS operations are available to the AgentLoop; external writes/sends remain approval-gated | Gmail currently uses IMAP/SMTP credentials, not OAuth Gmail API |
+| Dynamic voice | Server-side ElevenLabs voice discovery and generated MP3 speech; account voices are loaded dynamically and audio is streamed through Flask | Requires a user-supplied ElevenLabs key and local browser audio permission |
+| Voice privacy | Voice key uses the OS keyring when available and a private `.env` fallback; browser output does not use generic `speechSynthesis`; microphone input is click-to-talk | Continuous wake-word listening is not started automatically |
+| Dashboard network | Flask now binds to `127.0.0.1` by default instead of all network interfaces | Remote access needs a separately secured deployment |
 
-## Material gaps against the requested product
+## Remaining material gaps
 
-1. **Native integration tools are not unified in the primary agent loop.** The current `AgentLoop` exposes the local OS and browser adapters, plus MCP tools and a small set of management tools. It does not automatically expose all registered GitHub, email, payment, and web-app adapter methods as callable model tools. Existing adapter files therefore do not by themselves prove end-to-end integration.
-2. **Gmail workflows are incomplete.** The current email adapter is a basic SMTP/IMAP implementation. It does not yet provide a complete OAuth-backed Gmail inbox, thread-aware reply drafting, send-approval workflow, and message monitoring.
-3. **Task orchestration is durable but not yet a full background worker system.** The SQLite journal records task metadata and supports cooperative cancellation/recovery. A task journal alone does not guarantee that a long-running task continues after the process exits.
-4. **Computer-use acceptance is environment-dependent.** Hosted CI cannot certify physical mouse/keyboard input, display permissions, audio hardware, or installed desktop applications.
-5. **Browser scope is Chromium-centric.** The existing integration supports managed Chromium and opt-in local CDP. It is not a universal browser-profile controller.
-6. **Dashboard duplication needs product-level consolidation.** There are several dashboard implementations and a legacy runtime. The canonical user-facing entry point should be selected before removing or replacing any UI.
-7. **The CLI and web dashboard still use separate runtimes.** The CLI builds `IMOSSessionRuntime` / `AgentLoop` through `AdapterRegistry`; `imos_server.py` builds the older skill-driven `IMOSRuntime`. The native Gmail/GitHub tool surface currently runs through the CLI path, while the Flask dashboard has not yet been unified with that registry. This is a product-critical integration gap and must be resolved without discarding existing dashboard skills, memory, shell, or task features.\n8. **Tracked runtime state needs security cleanup.** The current tree includes `.ai_assistant_agent/` run, memory, and policy data even though this directory is listed in `.gitignore`. Ignore rules do not untrack files already committed. These files should be reviewed and removed from the current tracked tree in a dedicated cleanup; history rewriting and credential rotation must be considered separately if a secret is found. No runtime-state files were modified during this audit.
+1. **Dashboard service convergence is not total.** Chat, sessions, task journal and approvals use the canonical AgentLoop. Standalone terminal, process-monitor and selected system panels still use legacy service classes. They have not all been migrated to the canonical adapter registry.
+2. **Background execution is not yet a resilient worker service.** The task journal records progress, cancellation and interrupted states. A running request still executes in the dashboard process; a process crash interrupts it. There is no durable queue claiming, worker leasing, idempotency ledger for external side effects, or guaranteed automatic resume.
+3. **Gmail is not OAuth-complete.** The native adapter supports IMAP inbox search/read and SMTP replies with thread headers. It does not yet implement Gmail OAuth scopes, full thread history, draft management through Gmail API, push notifications, or background inbox monitoring.
+4. **External integration coverage is bounded.** GitHub operations are explicitly allowlisted and approval-gated, but not every GitHub API workflow is exposed. Payment creation, refunds, purchases, subscription changes, and broad Google Workspace actions are not an unrestricted native tool surface; each requires a dedicated least-privilege implementation and provider sandbox acceptance.
+5. **Browser automation remains Chromium-centric.** Playwright-managed Chromium and opt-in local CDP are available. Robust retry classification, full browser-state snapshots, and acceptance across every browser/profile remain open. CAPTCHA, login challenges and access-control checks remain user-mediated.
+6. **Computer-use acceptance is environment-dependent.** Hosted CI cannot certify a physical Windows display, microphone, speakers, accessibility permissions, installed applications, or the user's actual browser profile.
+7. **Memory governance needs more work.** Existing local memory and session context are available, but project-scoped provenance, retention controls, user-facing edit/delete workflows and comprehensive privacy tests remain open.
+8. **Tracked runtime-state cleanup remains outstanding.** Previously committed `.ai_assistant_agent/` or other generated runtime-state files must be reviewed against the current tree and removed from version control where appropriate. Ignore rules do not untrack existing files. History rewriting and credential rotation must be considered separately if any secret is found.
+9. **Voice acceptance is not a live-account certification.** Unit tests cover API request construction, credential redaction, voice discovery, validation and stream closure. A real ElevenLabs key, account quota, browser playback and target-machine microphone/speaker test still require local acceptance.
 
 ## Delivery roadmap and acceptance gates
 
 ### Phase 1 — Core orchestration, computer use and task dashboard
-- [x] Existing model-directed agent loop and tool-result feedback.
+
+- [x] Existing model-directed AgentLoop with multi-turn tool-result feedback.
 - [x] Existing OS and browser adapter surfaces.
-- [x] Existing approval checks for destructive OS actions, sensitive reads, browser submissions/uploads, and selected high-impact clicks.
-- [x] Existing SQLite task journal and cooperative cancellation.
-- [ ] Verify the canonical UI presents task state, active tool/agent, progress, approvals, logs, and failure state from the live runtime.
-- [ ] Add durable background execution/worker lifecycle if required by acceptance tests.
-- [ ] Add end-to-end integration tests for task creation, progress, cancellation, interruption and resume.
+- [x] Approval checks for destructive OS actions, sensitive reads, browser submissions/uploads and selected high-impact actions.
+- [x] Canonical dashboard chat, sessions and task journal now use the same runtime factory as the CLI.
+- [x] Dashboard approval dock with explicit approve/deny, timeout-deny behavior and redacted arguments.
+- [x] Dashboard task monitor reads canonical task records and exposes cooperative cancellation.
+- [ ] Durable worker queue, worker leasing, restart-safe continuation and idempotent external side effects.
+- [ ] Full parent/child agent activity, live tool-state and audit-log visualization.
+- [ ] End-to-end integration tests for crash/restart, cancellation during external operations, and safe resume.
 
 ### Phase 2 — Autonomous coding agent and local development
-- [ ] Verify workspace-scoped project inspection, file editing, command execution, and test/debug loops end to end.
-- [ ] Add isolated per-project execution boundaries and resource/time limits.
+
+- [ ] Verify workspace-scoped project inspection, file editing, command execution and test/debug loops end to end on Windows/macOS/Linux.
+- [ ] Add isolated per-project execution boundaries, resource limits and command timeouts.
 - [ ] Verify generated application artifacts and test reports before reporting completion.
 - [ ] Add deployment preparation and explicit approval before external deployment.
 
 ### Phase 3 — Browser automation and web intelligence
+
 - [x] Existing Playwright browser and opt-in local CDP paths.
-- [ ] Verify navigation, page inspection, downloads, uploads, form submission approvals, and session recovery end to end.
-- [ ] Add robust action timeouts, retry classification, and browser state snapshots.
-- [ ] Keep CAPTCHA, authentication, and access-control challenges user-mediated.
+- [ ] Verify navigation, page inspection, downloads, uploads, form approvals and session recovery end to end.
+- [ ] Add robust action timeouts, retry classification and browser state snapshots.
+- [ ] Keep CAPTCHA, authentication and access-control challenges user-mediated.
 
 ### Phase 4 — Gmail, GitHub and external integrations
-- [ ] Expose only explicit, schema-validated integration tools to the primary agent loop.
-- [ ] Implement thread-aware Gmail read/search/draft/reply flows with OAuth and approval before sending.
-- [ ] Implement GitHub repository/file/branch/commit/PR workflows with scoped permissions and approval for writes.
-- [ ] Verify webhook, token, and OAuth storage boundaries.
-- [ ] Keep payment creation, refunds, purchases, and billing changes behind explicit per-action authorization.
+
+- [x] Explicit allowlisted GitHub and messaging adapter methods are exposed through the primary AgentLoop.
+- [x] GitHub writes, external sends and replies require separate approval.
+- [x] Hub-managed Gmail/GitHub connections load into the adapter registry; secrets prefer the OS keyring.
+- [ ] Replace IMAP/SMTP Gmail access with OAuth-backed Gmail API thread management and drafts.
+- [ ] Add Gmail push notifications and background inbox monitoring with explicit account consent.
+- [ ] Add live-provider acceptance tests using least-privilege test accounts.
+- [ ] Add dedicated, approval-gated payment and broader Google Workspace tools with sandbox tests.
+- [ ] Verify webhook, token and OAuth storage boundaries.
 
 ### Phase 5 — Memory, multi-agent coordination and long-running tasks
-- [x] Existing local memory and task journal.
-- [x] Existing analysis-only model delegation and approval-gated external agent delegation.
-- [ ] Add project-scoped memory retrieval with provenance, edit/delete controls, retention limits, and tests.
-- [ ] Add a resilient worker/queue lifecycle with restart recovery and idempotency for external side effects.
-- [ ] Add structured agent activity and parent/child task observability.
+
+- [x] Existing local memory, SQLite task journal and session recovery metadata.
+- [x] Existing analysis-only model delegation and approval-gated external-agent delegation.
+- [ ] Add project-scoped memory retrieval with provenance, edit/delete controls and retention limits.
+- [ ] Add resilient worker/queue lifecycle with restart recovery and idempotency for external side effects.
+- [ ] Add structured parent/child agent observability and task ownership.
 
 ### Phase 6 — Voice, advanced automation and UI refinement
-- [x] Existing voice/media modules and dashboard surfaces.
-- [ ] Verify real microphone/speaker flows on supported Windows installations.
-- [ ] Add interruptible voice sessions and explicit opt-in for continuous listening.
-- [ ] Consolidate dashboard entry points and remove dead controls only after usage and route verification.
-- [ ] Run full local Windows acceptance checklist and publish setup/limitations.
+
+- [x] Server-side ElevenLabs TTS using generated MP3 audio, dynamic account voice discovery and two supported speech models.
+- [x] Server-side API-key storage through OS keyring with private local fallback.
+- [x] Dashboard playback, stop/abort controls and optional auto-speak for completed chat responses.
+- [x] Generic browser `speechSynthesis` output removed from the dashboard voice path.
+- [x] Microphone activation is click-to-talk; continuous listening is not started automatically.
+- [ ] Test a real ElevenLabs account, quota behavior, audio playback and microphone capture on supported Windows installations.
+- [ ] Add a user-consented interruptible real-time voice conversation (streaming input, partial transcription, barge-in and cancellation).
+- [ ] Migrate remaining legacy dashboard utilities to the canonical adapter/runtime architecture.
+- [ ] Run the full local Windows acceptance checklist and publish the verified machine-specific results.
 
 ## Security and release rules
 
-- Never commit API keys, OAuth tokens, browser state, personal run history, or local memory.
-- Treat website, email, file, terminal, and MCP outputs as untrusted data.
-- Use least-privilege permissions and explicit approvals for external communications, publication, payments, billing, destructive operations, and account changes.
+- Never commit API keys, OAuth tokens, browser state, personal run history or local memory.
+- Treat website, email, file, terminal and MCP outputs as untrusted data.
+- Use least-privilege permissions and explicit approvals for external communications, publication, payments, billing, destructive operations and account changes.
 - Do not make a deployment or integration claim without a verified provider response.
 - Do not mark a phase complete until its acceptance checks pass.
 - Preserve existing public interfaces unless a migration and compatibility plan are included.
+- Keep the dashboard loopback-only unless a separately authenticated and hardened remote deployment is implemented.
 
 ## Audit boundary
 
-This audit used the GitHub repository tree, selected source files, project documentation, and the latest recorded workflow metadata. The repository was not cloned into a local build environment in this audit session; no local test suite was executed here. The passing CI conclusions above are based on GitHub Actions run metadata.
+The implementation and documentation were inspected through the GitHub repository interface. GitHub Actions results are used for hosted CI claims. The repository was not executed against the user's physical Windows computer or live provider credentials in this session. A passing hosted test suite does not certify account permissions, API quotas, audio hardware, desktop interaction, or production payment flows.
