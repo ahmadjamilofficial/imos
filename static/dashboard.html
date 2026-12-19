@@ -1032,6 +1032,10 @@ async function loadChatTranscript(sessionId) {
 
 async function initializeChatSession() {
   try {
+    if (chatSessionId) {
+      try { await api('/api/sessions/' + encodeURIComponent(chatSessionId)); }
+      catch(e) { persistChatSessionId(''); }
+    }
     if (!chatSessionId) {
       const created = await api('/api/sessions', {
         method:'POST',
