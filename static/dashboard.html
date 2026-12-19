@@ -1106,7 +1106,8 @@ async function sendChat() {
             bubble.innerHTML = renderMessageHtml(fullText);
             document.getElementById('chat-messages').scrollTop = 99999;
           } else if (d.type === 'error') {
-            throw new Error(d.error || 'Agent runtime failed');
+            fullText = 'IMOS error: ' + (d.error || 'Agent runtime failed');
+            bubble.textContent = fullText;
           } else if (d.type === 'done') {
             if (d.session_id) persistChatSessionId(d.session_id);
             lastAssistantResponse = d.text || d.response || fullText;
