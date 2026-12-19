@@ -4,6 +4,7 @@ import asyncio
 import email
 import imaplib
 import smtplib
+from email.header import decode_header, make_header
 from email.message import EmailMessage
 from email.utils import parseaddr
 from typing import Any
@@ -22,8 +23,7 @@ class EmailAdapter(BaseMessagingAdapter):
         self.smtp_server = (config or {}).get("EMAIL_SMTP_SERVER", "smtp.gmail.com")
         self.smtp_port = int((config or {}).get("EMAIL_SMTP_PORT", 587))
         self.imap_server = (config or {}).get("EMAIL_IMAP_SERVER", "imap.gmail.com")
-        self.imap_port = int((config or {}).get("EMAIL_IMAP_PORT", 993)
-        )
+        self.imap_port = int((config or {}).get("EMAIL_IMAP_PORT", 993))
         self.default_recipient = (config or {}).get("default_recipient", self.address)
 
     async def connect(self) -> bool:
@@ -46,7 +46,7 @@ class EmailAdapter(BaseMessagingAdapter):
         if not value:
             return ""
         try:
-            return str(email.header.make_header(email.header.decode_header(value)))
+            return str(make_header(decode_header(value)))
         except Exception:
             return str(value)
 
