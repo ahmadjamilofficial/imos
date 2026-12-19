@@ -895,11 +895,22 @@ function toggleSidebar() {
 }
 
 function switchPanel(name, el) {
+  // Keep the independently scrolling sidebar fixed while the main panel changes.
+  const sidebarNav = document.querySelector('.sidebar-nav');
+  const sidebarScrollTop = sidebarNav ? sidebarNav.scrollTop : 0;
+
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('panel-' + name).classList.add('active');
   if (el) el.classList.add('active');
   activePanel = name;
+
+  if (sidebarNav) {
+    requestAnimationFrame(() => {
+      sidebarNav.scrollTop = sidebarScrollTop;
+    });
+  }
+
   if (name === 'voice') loadVoiceSettings();
   if (name === 'skills') loadSkills();
   if (name === 'activity') loadAudit();
