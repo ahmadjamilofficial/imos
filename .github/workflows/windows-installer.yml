@@ -57,7 +57,11 @@ jobs:
           $installPath = Join-Path $env:RUNNER_TEMP "IMOS-Installer-Smoke"
           New-Item -ItemType Directory -Path $installPath -Force | Out-Null
           Set-Content -LiteralPath (Join-Path $installPath "keep.txt") -Value "preserve this file"
-          & .\install.ps1 -InstallDir $installPath -SkipWizard -SkipBrowserInstall
+          $env:IMOS_INSTALL_DIR = $installPath
+          $env:IMOS_SKIP_WIZARD = "1"
+          $env:IMOS_SKIP_BROWSER = "1"
+          cmd.exe /c install.bat
+          if ($LASTEXITCODE -ne 0) { throw "install.bat exited with code $LASTEXITCODE" }
       - name: Verify installed command and CLI groups
         shell: pwsh
         run: |
