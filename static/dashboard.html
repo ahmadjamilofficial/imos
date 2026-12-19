@@ -617,6 +617,11 @@ input,textarea,select{font-family:inherit}
 
     <!-- ═══ WORKFLOWS PANEL ═══ -->
     <div class="panel" id="panel-workflows">
+      <div class="card" style="margin-bottom:18px">
+        <div class="card-title">Live Task Monitor</div>
+        <div class="card-desc">Current execution, active agent/tool, and verified step outcomes from the runtime.</div>
+        <div id="task-monitor-grid" class="item-grid"></div>
+      </div>
       <div class="list-wrap">
         <div class="list-header">
           <div><h2>Workflows</h2><p>Reusable multi-surface routes across saved connections</p></div>
@@ -863,6 +868,9 @@ function updateClock() {
 }
 setInterval(updateClock, 1000);
 updateClock();
+setInterval(() => {
+  if (activePanel === 'workflows') loadTaskMonitor();
+}, 4000);
 
 // ── SIDEBAR ──
 function toggleSidebar() {
@@ -1528,8 +1536,8 @@ async function saveIntegration(...pairs) {
 }
 
 // ── WORKFLOWS ──
-async function loadWorkflows() {
-  const grid = document.getElementById('workflows-grid');
+async function loadTaskMonitor() {
+  const grid = document.getElementById('task-monitor-grid');
   try {
     const r = await api('/api/tasks');
     const items = (r.items||[]).slice(0,20);
@@ -1716,6 +1724,7 @@ function fillWorkflowSelect(id, items, allowEmpty=false, emptyLabel='None') {
 }
 
 async function loadWorkflows() {
+  await loadTaskMonitor();
   await ensureConnectionData();
   let response = {items: []};
   try {
