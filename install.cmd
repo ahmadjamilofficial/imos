@@ -2,7 +2,7 @@
 setlocal EnableExtensions DisableDelayedExpansion
 title IMOS Installer
 
-set "REPO_URL=https://github.com/Ahmadjamil888/connect.git"
+set "REPO_URL=https://github.com/ahmadjamilofficial/imos.git"
 set "INSTALL_DIR=%USERPROFILE%\imos"
 set "SCRIPT_DIR=%~dp0"
 if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
@@ -39,7 +39,7 @@ where git >nul 2>nul
 if %errorlevel%==0 (
     call :progress Cloning repository git clone "%REPO_URL%" "%REPO_DIR%"
 ) else (
-    call :progress Downloading repository archive powershell -NoProfile -ExecutionPolicy Bypass -Command "$z='%TEMP%\imos-main.zip'; Invoke-WebRequest 'https://github.com/Ahmadjamil888/connect/archive/refs/heads/main.zip' -OutFile $z; Expand-Archive $z '%TEMP%\imos-src' -Force; Copy-Item '%TEMP%\imos-src\connect-main\*' '%REPO_DIR%' -Recurse -Force; Remove-Item $z,'%TEMP%\imos-src' -Recurse -Force"
+    call :progress Downloading repository archive powershell -NoProfile -ExecutionPolicy Bypass -Command "$z='%TEMP%\imos-main.zip'; Invoke-WebRequest 'https://github.com/ahmadjamilofficial/imos/archive/refs/heads/main.zip' -OutFile $z; Expand-Archive $z '%TEMP%\imos-src' -Force; Copy-Item '%TEMP%\imos-src\imos-main\*' '%REPO_DIR%' -Recurse -Force; Remove-Item $z,'%TEMP%\imos-src' -Recurse -Force"
 )
 
 :resolve_python
