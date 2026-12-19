@@ -1432,8 +1432,15 @@ async function loadVoiceSettings() {
     document.getElementById('voice-model').value = settings.model || 'eleven_multilingual_v2';
     document.getElementById('voice-tts-status').textContent = status.available ? 'Ready · ElevenLabs' : (status.error || 'ElevenLabs key required');
     document.getElementById('voice-mic-status').textContent = ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) ? 'Browser speech input available' : 'Use Listen Once with server microphone';
-    await loadElevenLabsVoices();
-    document.getElementById('voice-select').value = settings.voice || '21m00Tcm4TlvDq8ikWAM';
+    const availableVoices = await loadElevenLabsVoices();
+    const voiceSelect = document.getElementById('voice-select');
+    if (availableVoices.some(v => v.voice_id === settings.voice)) {
+      voiceSelect.value = settings.voice;
+    } else if (availableVoices.length) {
+      voiceSelect.value = availableVoices[0].voice_id;
+    } else {
+      voiceSelect.value = '21m00Tcm4TlvDq8ikWAM';
+    }
   } catch (e) {
     document.getElementById('voice-tts-status').textContent = 'Unavailable: ' + e.message;
   }
