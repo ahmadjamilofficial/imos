@@ -7,6 +7,7 @@ from typing import Any, Dict
 from urllib.parse import parse_qs, urlparse
 
 from gateway_runtime.node_client import render_node_client_html
+from gateway_runtime.node_pairing import MAX_LOCATION_PAYLOAD_BYTES, MAX_NODE_PAYLOAD_BYTES
 from gateway_runtime.runtime import AgentRuntime
 
 
@@ -1194,7 +1195,13 @@ class DashboardServer:
                         return
                     self._send_html(render_node_client_html())
                     return
-                if self._auth_required() and parsed.path.startswith("/api/") and parsed.path not in {"/api/node/manifest"} and not self._request_authenticated():
+                node_token_routes = {"/api/node/screen", "/api/node/camera", "/api/node/location"}
+                if (
+                    self._auth_required()
+                    and parsed.path.startswith("/api/")
+                    and parsed.path not in {"/api/node/manifest", *node_token_routes}
+                    and not self._request_authenticated()
+                ):
                     self._send_json({"ok": False, "error": "authentication required"}, status=401)
                     return
                 if parsed.path == "/api/status":
@@ -1264,7 +1271,24 @@ class DashboardServer:
                     return
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
+                    if length < 0:
+                        self._send_json({"ok": False, "error": "invalid content length"}, status=400)
+                        return
+                    node_limits = {
+                        "/api/node/pair": 64 * 1024,
+                        "/api/node/register": 64 * 1024,
+                        "/api/node/screen": MAX_NODE_PAYLOAD_BYTES + 64 * 1024,
+                        "/api/node/camera": MAX_NODE_PAYLOAD_BYTES + 64 * 1024,
+                        "/api/node/location": MAX_LOCATION_PAYLOAD_BYTES + 4 * 1024,
+                    }
+                    max_body = node_limits.get(self.path, 8 * 1024 * 1024)
+                    if length > max_body:
+                        self._send_json({"ok": False, "error": "request body too large"}, status=413)
+                        return
                     raw_body = self.rfile.read(length)
+                    if len(raw_body) != length:
+                        self._send_json({"ok": False, "error": "incomplete request body"}, status=400)
+                        return
                     content_type = (self.headers.get("Content-Type", "") or "").lower()
                     if "application/json" in content_type:
                         payload = json.loads(raw_body.decode("utf-8") or "{}")
@@ -1274,13 +1298,18 @@ class DashboardServer:
                         state = runtime.auth.complete_login(str(payload.get("token", "")), str(payload.get("email", "")))
                         self.send_response(200)
                         self.send_header("Content-Type", "application/json; charset=utf-8")
-                        self.send_header("Set-Cookie", f"connect_session={state.local_session_id}; Path=/; HttpOnly; SameSite=Lax")
+                        self.send_header("Set-Cookie", f"imos_session={state.local_session_id}; Path=/; HttpOnly; SameSite=Lax")
                         raw = json.dumps({"ok": True, "next_path": str(payload.get("next_path", "/"))}).encode("utf-8")
                         self.send_header("Content-Length", str(len(raw)))
                         self.end_headers()
                         self.wfile.write(raw)
                         return
-                    if self._auth_required() and self.path not in {"/api/slack/events", "/api/whatsapp/inbound"} and not self._request_authenticated():
+                    node_token_routes = {"/api/node/screen", "/api/node/camera", "/api/node/location"}
+                    if (
+                        self._auth_required()
+                        and self.path not in {"/api/slack/events", "/api/whatsapp/inbound", *node_token_routes}
+                        and not self._request_authenticated()
+                    ):
                         self._send_json({"ok": False, "error": "authentication required"}, status=401)
                         return
                     if self.path == "/api/ask":
@@ -1305,16 +1334,23 @@ class DashboardServer:
                     if self.path == "/api/node/register":
                         self._send_json(runtime.nodes.register_node(payload["pair_code"], payload["pair_secret"], payload.get("node_name", "mobile"), payload.get("platform", "unknown")))
                         return
-                    if self.path == "/api/node/screen":
-                        runtime.nodes.update_screen(payload["node_id"], payload.get("screen", ""))
-                        self._send_json({"ok": True})
-                        return
-                    if self.path == "/api/node/camera":
-                        runtime.nodes.update_camera(payload["node_id"], payload.get("camera", ""))
-                        self._send_json({"ok": True})
-                        return
-                    if self.path == "/api/node/location":
-                        runtime.nodes.update_location(payload["node_id"], payload.get("location", {}))
+                    if self.path in {"/api/node/screen", "/api/node/camera", "/api/node/location"}:
+                        authorization = str(self.headers.get("Authorization", "") or "").strip()
+                        scheme, _, node_token = authorization.partition(" ")
+                        if scheme.lower() != "bearer" or not node_token.strip():
+                            self._send_json({"ok": False, "error": "node bearer token required"}, status=401)
+                            return
+                        node_id = str(payload.get("node_id", "") or "").strip()
+                        if not node_id:
+                            self._send_json({"ok": False, "error": "node_id is required"}, status=400)
+                            return
+                        token = node_token.strip()
+                        if self.path == "/api/node/screen":
+                            runtime.nodes.update_screen(node_id, payload.get("screen", ""), token)
+                        elif self.path == "/api/node/camera":
+                            runtime.nodes.update_camera(node_id, payload.get("camera", ""), token)
+                        else:
+                            runtime.nodes.update_location(node_id, payload.get("location", {}), token)
                         self._send_json({"ok": True})
                         return
                     if self.path == "/api/workflows/run":
@@ -1345,6 +1381,12 @@ class DashboardServer:
                         return
                     self._send_json({"error": "not found"}, status=404)
                     return
+                except PermissionError:
+                    self._send_json({"ok": False, "error": "authentication failed"}, status=401)
+                except KeyError as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, status=404)
+                except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, status=400)
                 except Exception as exc:
                     self._send_json({"ok": False, "error": str(exc)}, status=500)
 

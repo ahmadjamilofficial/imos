@@ -28,6 +28,31 @@ jobs:
           python -m pip install -r requirements.txt -e . pytest
       - name: Compile runtime modules
         run: python -m compileall -q imos gateway_runtime core
+      - name: Reject committed local runtime state and secret files
+        run: |
+          python - <<'PY'
+          import subprocess
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          forbidden_prefixes = (
+              ".ai_assistant_agent/",
+              ".openclaw/workspace/auth/",
+              ".openclaw/workspace/memory/",
+              ".openclaw/workspace/sessions/",
+              ".openclaw/workspace/nodes/",
+              ".connectai/",
+              "imos_workspace/",
+          )
+          forbidden_names = {".env", "secrets.json", "credentials.json"}
+          bad = [
+              path for path in tracked
+              if path.startswith(forbidden_prefixes)
+              or path.rsplit("/", 1)[-1] in forbidden_names
+              or (path.endswith(".env") and path != "example.env")
+          ]
+          if bad:
+              raise SystemExit("Tracked local state or secret files detected: " + ", ".join(bad))
+          print("Repository contains no tracked local runtime state or secret files.")
+          PY
       - name: Verify CLI entrypoint
         run: python -m imos.cli --help
       - name: Verify new runtime management commands

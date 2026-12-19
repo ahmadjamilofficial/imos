@@ -6,196 +6,286 @@ import json
 import os
 import secrets
 import threading
-from functools import wraps
 import time
-from dataclasses import dataclass
-from datetime import datetime
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional
 
 
-def _serialized(method):
-    @wraps(method)
-    def wrapped(self, *args, **kwargs):
-        with self._lock:
-            return method(self, *args, **kwargs)
-    return wrapped
+MAX_NODE_PAYLOAD_BYTES = 5 * 1024 * 1024
+MAX_LOCATION_PAYLOAD_BYTES = 16 * 1024
 
 
 @dataclass
 class NodePairingStore:
     path: Path
-    pair_ttl_seconds: int = 300
+    pairing_ttl_seconds: int = 300
     max_pending_pairs: int = 10
+    max_pair_attempts: int = 5
+    # Backward-compatible constructor alias used by earlier local configs/tests.
+    pair_ttl_seconds: Optional[int] = None
+    _lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
 
     def __post_init__(self):
+        self.path = Path(self.path)
+        if self.pair_ttl_seconds is not None:
+            self.pairing_ttl_seconds = int(self.pair_ttl_seconds)
+        self.max_pending_pairs = max(1, int(self.max_pending_pairs))
+        self.max_pair_attempts = max(1, int(self.max_pair_attempts))
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.RLock()
+
+    @staticmethod
+    def _now_iso() -> str:
+        return datetime.now(timezone.utc).isoformat()
+
+    @staticmethod
+    def _hash(value: str) -> str:
+        return hashlib.sha256(str(value).encode("utf-8")).hexdigest()
 
     def _default(self) -> Dict[str, Any]:
         return {"pending_pairs": [], "nodes": []}
 
-    @staticmethod
-    def _secret_digest(secret: str) -> str:
-        return hashlib.sha256(str(secret).encode("utf-8")).hexdigest()
-
     def load(self) -> Dict[str, Any]:
-        if not self.path.exists():
-            return self._default()
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                merged = self._default()
-                merged.update(data)
-                return merged
-        except (OSError, json.JSONDecodeError):
-            pass
-        return self._default()
-
-    @_serialized
-    def save(self, state: Dict[str, Any]):
-        # Node state can contain screen, camera, and location data. Write
-        # atomically and restrict the file to the current OS user where possible.
-        temporary = self.path.with_name(self.path.name + ".tmp")
-        temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
-        try:
-            os.chmod(temporary, 0o600)
-        except OSError:
-            pass
-        os.replace(temporary, self.path)
-        try:
-            os.chmod(self.path, 0o600)
-        except OSError:
-            pass
-
-    def _prune_pending(self, state: Dict[str, Any], now: float) -> List[Dict[str, Any]]:
-        valid: List[Dict[str, Any]] = []
-        raw_pending = state.get("pending_pairs", [])
-        if not isinstance(raw_pending, list):
-            raw_pending = []
-        for item in raw_pending:
-            if not isinstance(item, dict):
-                continue
+        with self._lock:
+            if self.path.is_symlink():
+                raise ValueError("node state file must not be a symlink")
+            if not self.path.exists():
+                return self._default()
             try:
-                expires_at = float(item.get("expires_at", 0))
-            except (TypeError, ValueError):
-                expires_at = 0
-            if expires_at > now:
-                valid.append(item)
-        state["pending_pairs"] = valid
-        return valid
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    return self._default()
+                merged = self._default()
+                pending = data.get("pending_pairs", [])
+                nodes = data.get("nodes", [])
+                # Discard legacy plaintext pair credentials during migration.
+                merged["pending_pairs"] = [
+                    item for item in pending
+                    if isinstance(item, dict)
+                    and item.get("pair_code_hash")
+                    and item.get("pair_secret_hash")
+                ] if isinstance(pending, list) else []
+                merged["nodes"] = [item for item in nodes if isinstance(item, dict)] if isinstance(nodes, list) else []
+                return merged
+            except (OSError, ValueError, TypeError):
+                return self._default()
 
-    @_serialized
-    def create_pairing(self, label: str = "mobile") -> Dict[str, str]:
-        state = self.load()
+    def save(self, state: Dict[str, Any]):
+        with self._lock:
+            if self.path.is_symlink():
+                raise ValueError("node state file must not be a symlink")
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.path.with_name(self.path.name + "." + uuid.uuid4().hex + ".tmp")
+            temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
+            try:
+                os.chmod(temporary, 0o600)
+            except OSError:
+                pass
+            temporary.replace(self.path)
+            try:
+                os.chmod(self.path, 0o600)
+            except OSError:
+                pass
+
+    def _prune_pending(self, state: Dict[str, Any]) -> bool:
         now = time.time()
-        pending = self._prune_pending(state, now)
-        if len(pending) >= max(1, int(self.max_pending_pairs)):
-            self.save(state)
-            raise RuntimeError("too many pending node pairings; complete or wait for an existing code to expire")
-
-        pair_code = secrets.token_hex(4)
-        pair_secret = secrets.token_urlsafe(16)
-        expires_at = now + max(30, int(self.pair_ttl_seconds))
-        pairing = {
-            "pair_code": pair_code,
-            "pair_secret_hash": self._secret_digest(pair_secret),
-            "label": str(label or "mobile"),
-            "created_at": datetime.now().isoformat(),
-            "expires_at": expires_at,
-        }
-        pending.append(pairing)
-        self.save(state)
-        # The plaintext secret is returned exactly once and is never written
-        # to the local pairing database.
-        return {
-            "pair_code": pair_code,
-            "pair_secret": pair_secret,
-            "label": pairing["label"],
-            "expires_at": str(expires_at),
-        }
-
-    @_serialized
-    def register_node(self, pair_code: str, pair_secret: str, node_name: str, platform: str) -> Dict[str, Any]:
-        state = self.load()
-        now = time.time()
-        pending = self._prune_pending(state, now)
-        supplied_hash = self._secret_digest(pair_secret)
-        match = None
+        pending = state.get("pending_pairs", [])
+        kept = []
         for item in pending:
-            stored_hash = str(item.get("pair_secret_hash", ""))
-            # Old plaintext pending secrets are not accepted: they have no
-            # expiry metadata and are removed by _prune_pending.
-            code_matches = hmac.compare_digest(str(item.get("pair_code", "")), str(pair_code))
-            secret_matches = bool(stored_hash) and hmac.compare_digest(stored_hash, supplied_hash)
-            if code_matches and secret_matches:
-                match = item
-        if not match:
+            try:
+                if float(item.get("expires_at", 0)) > now and int(item.get("attempts", 0)) < self.max_pair_attempts:
+                    kept.append(item)
+            except (TypeError, ValueError):
+                continue
+        changed = len(kept) != len(pending)
+        state["pending_pairs"] = kept
+        return changed
+
+    def create_pairing(self, label: str = "mobile") -> Dict[str, Any]:
+        with self._lock:
+            state = self.load()
+            self._prune_pending(state)
+            pending = state.setdefault("pending_pairs", [])
+            if len(pending) >= self.max_pending_pairs:
+                self.save(state)
+                raise RuntimeError("too many pending node pairings; complete or wait for an existing code to expire")
+            pair_code = secrets.token_hex(4).upper()
+            pair_secret = secrets.token_urlsafe(32)
+            expires_at = time.time() + max(30, int(self.pairing_ttl_seconds))
+            pairing = {
+                "pair_code_hash": self._hash(pair_code),
+                "pair_secret_hash": self._hash(pair_secret),
+                "label": str(label or "mobile").strip()[:80] or "mobile",
+                "created_at": self._now_iso(),
+                "expires_at": expires_at,
+                "attempts": 0,
+            }
+            pending.append(pairing)
             self.save(state)
-            raise KeyError("invalid or expired pairing credentials")
+            return {
+                "pair_code": pair_code,
+                "pair_secret": pair_secret,
+                "label": pairing["label"],
+                "expires_at": expires_at,
+            }
 
-        pending.remove(match)
-        paired_at = datetime.now().isoformat()
-        node = {
-            "node_id": f"node_{secrets.token_hex(6)}",
-            "name": str(node_name or "mobile"),
-            "platform": str(platform or "unknown"),
-            "paired_at": paired_at,
-            "last_seen": paired_at,
-            "screen": "",
-            "camera": "",
-            "location": {},
-            "notifications": [],
-        }
-        state.setdefault("nodes", []).append(node)
-        self.save(state)
-        return node
+    def register_node(self, pair_code: str, pair_secret: str, node_name: str, platform: str) -> Dict[str, Any]:
+        with self._lock:
+            state = self.load()
+            self._prune_pending(state)
+            pending = state.get("pending_pairs", [])
+            code_hash = self._hash(str(pair_code or "").strip().upper())
+            secret_hash = self._hash(str(pair_secret or "").strip())
+            matched = None
+            for item in pending:
+                if hmac.compare_digest(str(item.get("pair_code_hash", "")), code_hash):
+                    matched = item
+                    break
+            if matched is None:
+                self.save(state)
+                raise PermissionError("invalid or expired pairing credentials")
+            if not hmac.compare_digest(str(matched.get("pair_secret_hash", "")), secret_hash):
+                matched["attempts"] = int(matched.get("attempts", 0)) + 1
+                if matched["attempts"] >= self.max_pair_attempts:
+                    pending.remove(matched)
+                self.save(state)
+                raise PermissionError("invalid or expired pairing credentials")
 
-    def list_nodes(self) -> List[Dict[str, Any]]:
-        return self.load().get("nodes", [])
+            pending.remove(matched)
+            node_token = secrets.token_urlsafe(32)
+            now = self._now_iso()
+            node = {
+                "node_id": f"node_{secrets.token_hex(12)}",
+                "name": str(node_name or "mobile").strip()[:80] or "mobile",
+                "platform": str(platform or "unknown").strip()[:40] or "unknown",
+                "paired_at": now,
+                "last_seen": now,
+                "node_token_hash": self._hash(node_token),
+                "screen": "",
+                "camera": "",
+                "location": {},
+                "notifications": [],
+            }
+            state.setdefault("nodes", []).append(node)
+            self.save(state)
+            # The raw token is returned once and is never persisted.
+            return {**node, "node_token_hash": None, "node_token": node_token}
 
-    def _find_node(self, node_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        state = self.load()
-        node = next((item for item in state.get("nodes", []) if item["node_id"] == node_id), None)
+    def _find_node(self, state: Dict[str, Any], node_id: str) -> Dict[str, Any]:
+        node = next((item for item in state.get("nodes", []) if item.get("node_id") == node_id), None)
         if not node:
             raise KeyError(f"node not found: {node_id}")
-        node["last_seen"] = datetime.now().isoformat()
-        return state, node
+        return node
 
-    @_serialized
+    def _find_authenticated_node(self, state: Dict[str, Any], node_id: str, node_token: Optional[str]) -> Dict[str, Any]:
+        node = self._find_node(state, node_id)
+        stored_hash = str(node.get("node_token_hash") or "")
+        if not node_token or not stored_hash or not hmac.compare_digest(stored_hash, self._hash(node_token)):
+            raise PermissionError("valid node bearer token required")
+        return node
+
+    def authenticate_node(self, node_id: str, node_token: str) -> bool:
+        with self._lock:
+            state = self.load()
+            try:
+                node = self._find_authenticated_node(state, node_id, node_token)
+            except (KeyError, PermissionError):
+                return False
+            node["last_seen"] = self._now_iso()
+            self.save(state)
+            return True
+
+    def rotate_node_token(self, node_id: str, current_token: str) -> str:
+        with self._lock:
+            state = self.load()
+            node = self._find_authenticated_node(state, node_id, current_token)
+            new_token = secrets.token_urlsafe(32)
+            node["node_token_hash"] = self._hash(new_token)
+            node["last_seen"] = self._now_iso()
+            self.save(state)
+            return new_token
+
+    def revoke_node(self, node_id: str) -> bool:
+        with self._lock:
+            state = self.load()
+            nodes = state.get("nodes", [])
+            remaining = [item for item in nodes if item.get("node_id") != node_id]
+            if len(remaining) == len(nodes):
+                return False
+            state["nodes"] = remaining
+            self.save(state)
+            return True
+
+    def list_nodes(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            nodes = self.load().get("nodes", [])
+            sensitive = {"node_token", "node_token_hash", "pair_code", "pair_code_hash", "pair_secret", "pair_secret_hash"}
+            return [{key: value for key, value in node.items() if key not in sensitive} for node in nodes]
+
     def notify(self, node_id: str, message: str) -> Dict[str, Any]:
-        state, node = self._find_node(node_id)
-        event = {"message": message, "ts": datetime.now().isoformat()}
-        node.setdefault("notifications", []).append(event)
-        self.save(state)
-        return event
+        with self._lock:
+            state = self.load()
+            node = self._find_node(state, node_id)
+            clean_message = str(message or "").strip()
+            if not clean_message:
+                raise ValueError("notification message is required")
+            event = {"message": clean_message[:2000], "ts": self._now_iso()}
+            notifications = node.setdefault("notifications", [])
+            notifications.append(event)
+            node["notifications"] = notifications[-100:]
+            node["last_seen"] = self._now_iso()
+            self.save(state)
+            return event
 
-    @_serialized
-    def update_screen(self, node_id: str, payload: str):
-        state, node = self._find_node(node_id)
-        node["screen"] = payload
-        self.save(state)
+    def _validate_payload(self, payload: str) -> str:
+        value = str(payload or "")
+        if len(value.encode("utf-8")) > MAX_NODE_PAYLOAD_BYTES:
+            raise ValueError("node payload exceeds the 5 MiB limit")
+        return value
 
-    @_serialized
-    def update_camera(self, node_id: str, payload: str):
-        state, node = self._find_node(node_id)
-        node["camera"] = payload
-        self.save(state)
+    def update_screen(self, node_id: str, payload: str, node_token: Optional[str] = None):
+        with self._lock:
+            state = self.load()
+            node = self._find_authenticated_node(state, node_id, node_token)
+            node["screen"] = self._validate_payload(payload)
+            node["last_seen"] = self._now_iso()
+            self.save(state)
 
-    @_serialized
-    def update_location(self, node_id: str, payload: Dict[str, Any]):
-        state, node = self._find_node(node_id)
-        node["location"] = payload
-        self.save(state)
+    def update_camera(self, node_id: str, payload: str, node_token: Optional[str] = None):
+        with self._lock:
+            state = self.load()
+            node = self._find_authenticated_node(state, node_id, node_token)
+            node["camera"] = self._validate_payload(payload)
+            node["last_seen"] = self._now_iso()
+            self.save(state)
+
+    def update_location(self, node_id: str, payload: Dict[str, Any], node_token: Optional[str] = None):
+        with self._lock:
+            state = self.load()
+            node = self._find_authenticated_node(state, node_id, node_token)
+            if payload is not None and not isinstance(payload, dict):
+                raise ValueError("location payload must be an object")
+            encoded = json.dumps(payload or {})
+            if len(encoded.encode("utf-8")) > MAX_LOCATION_PAYLOAD_BYTES:
+                raise ValueError("location payload exceeds the 16 KiB limit")
+            node["location"] = payload or {}
+            node["last_seen"] = self._now_iso()
+            self.save(state)
 
     def screen(self, node_id: str) -> str:
-        _, node = self._find_node(node_id)
-        return str(node.get("screen", ""))
+        with self._lock:
+            node = self._find_node(self.load(), node_id)
+            return str(node.get("screen", ""))
 
     def camera(self, node_id: str) -> str:
-        _, node = self._find_node(node_id)
-        return str(node.get("camera", ""))
+        with self._lock:
+            node = self._find_node(self.load(), node_id)
+            return str(node.get("camera", ""))
 
     def location(self, node_id: str) -> Dict[str, Any]:
-        _, node = self._find_node(node_id)
-        return dict(node.get("location", {}))
+        with self._lock:
+            node = self._find_node(self.load(), node_id)
+            payload = node.get("location", {})
+            return dict(payload) if isinstance(payload, dict) else {}
