@@ -122,3 +122,6 @@ Run these checks on the target computer after installation:
 8. Restart IMOS and reopen the named session. Confirm that it restores conversational context but rechecks current machine state rather than blindly replaying previous actions.
 
 Do not use a production account, real customer data, or valuable files for acceptance tests. Never disable approval checks to make a test pass.
+
+
+For connection setup, credential handling, supported Gmail/GitHub actions, and approval behavior, see [Native integrations](native-integrations.md).
