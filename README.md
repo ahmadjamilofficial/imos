@@ -23,6 +23,10 @@ IMOS (Intelligent Machine Operating System) is a persistent, model-directed desk
 
 Instead of treating AI as another isolated chat window, IMOS gives an agent a shared execution environment: it can inspect the current workspace, choose tools based on the task, observe real results, adapt its next action, and return a coherent outcome. Consequential operations remain subject to explicit user approval.
 
+## Brand
+
+IMOS uses a deliberately minimal visual identity: **orange** (`#FF6A00`) on **deep black** (`#080808`), supported by restrained neutral greys. Avoid rainbow gradients and unrelated accent colours.
+
 ## Why IMOS
 
 AI work is fragmented across chat interfaces, editors, terminals, browsers, and automation tools. IMOS brings those capabilities into a persistent workflow with a common session and runtime.
