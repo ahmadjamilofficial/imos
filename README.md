@@ -1,6 +1,4 @@
-<h align="center">
-  IMOS
-</h>
+<h1 align="center"><font color="#FF6A00">IMOS</font></h1>
 
 <p align="center">
   <strong>The operating layer for AI work.</strong><br/>
