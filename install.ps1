@@ -56,7 +56,7 @@ function Write-PixelLogo {
         [Console]::WriteLine(("{0}  {1}{2}" -f $Orange, $pixels, $Reset))
     }
 }
-function Step([string]$Name, [scriptblock]$Action) {
+function Step([string]$Name, [scriptblock]$Action, [switch]$ShowOutput) {
     $started = [Diagnostics.Stopwatch]::StartNew()
     if ($Name -match "wizard") {
         Say "  *  $Name" $Orange
@@ -64,7 +64,11 @@ function Step([string]$Name, [scriptblock]$Action) {
     } else {
         [IMOSInstallerLoader]::Start($Name)
         try {
-            & $Action *>> $script:InstallLog
+            if ($ShowOutput) {
+                & $Action 2>&1 | Tee-Object -FilePath $script:InstallLog -Append
+            } else {
+                & $Action *>> $script:InstallLog
+            }
         } catch {
             [Console]::WriteLine(("{0}[FAIL]{1}  {2}" -f $Orange, $Reset, $Name))
             throw
@@ -182,22 +186,22 @@ try {
     } else { Say "Reusing existing virtual environment" $Orange }
 
     Step "Upgrading pip" {
-        & $venvPython -m pip install --upgrade pip
+        & $venvPython -m pip install --upgrade pip --progress-bar on --timeout 30 --retries 2
         if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
-    }
+    } -ShowOutput
     Step "Installing project dependencies" {
-        & $venvPython -m pip install -r (Join-Path $InstallDir "requirements.txt")
+        & $venvPython -m pip install -r (Join-Path $InstallDir "requirements.txt") --progress-bar on --timeout 30 --retries 2
         if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
-    }
+    } -ShowOutput
     Step "Installing IMOS CLI" {
-        & $venvPython -m pip install -e $InstallDir
+        & $venvPython -m pip install -e $InstallDir --progress-bar on --timeout 30 --retries 2
         if ($LASTEXITCODE -ne 0) { throw "IMOS package installation failed." }
-    }
+    } -ShowOutput
     if (-not $SkipBrowserInstall) {
         Step "Installing Playwright Chromium" {
             & $venvPython -m playwright install chromium
             if ($LASTEXITCODE -ne 0) { throw "Playwright browser installation failed." }
-        }
+        } -ShowOutput
     } else { Say "Skipping browser installation." $Muted }
 
     $env:IMOS_HOME = $InstallDir
