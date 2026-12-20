@@ -16,6 +16,7 @@ $White = "$Esc[38;5;15m"
 $Muted = "$Esc[38;5;245m"
 $Reset = "$Esc[0m"
 $script:InstallLog = Join-Path $env:TEMP "imos-install.log"
+if (Test-Path $script:InstallLog) { Remove-Item -LiteralPath $script:InstallLog -Force -ErrorAction SilentlyContinue }
 if (-not ("IMOSInstallerLoader" -as [type])) {
     $loaderSource = @(
         'using System;'
@@ -63,7 +64,7 @@ function Step([string]$Name, [scriptblock]$Action) {
     } else {
         [IMOSInstallerLoader]::Start($Name)
         try {
-            & $Action *> $script:InstallLog
+            & $Action *>> $script:InstallLog
         } catch {
             [Console]::WriteLine("$Orange✕$Reset  $Name")
             throw
