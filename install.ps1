@@ -28,7 +28,7 @@ if (-not ("IMOSInstallerLoader" -as [type])) {
         'var watch = System.Diagnostics.Stopwatch.StartNew();'
         'while (running) { int color = 15;'
         'Console.Write("\r" + (char)27 + "[38;5;" + color + "m  " + frames[i % 10] + (char)27 + "[0m  " + label + "  " + watch.Elapsed.ToString(@"mm\:ss")); i++; Thread.Sleep(90); }'
-        'Console.Write("\\r" + (char)27 + "[K"); }); worker.IsBackground = true; worker.Start(); }'
+        'Console.Write("\r" + (char)27 + "[K"); }); worker.IsBackground = true; worker.Start(); }'
         'public static void Stop() { running = false; if (worker != null) worker.Join(); }'
         '}'
     )
