@@ -14,7 +14,7 @@
   <a href="https://imos-ai.vercel.app/docs">Documentation</a> ·
   <a href="docs/installation.md">Installation</a> ·
   <a href="docs/cli-reference.md">CLI reference</a> ·
-  <a href="docs/architecture.md">Architecture</a>
+  <a href="ARCHITECTURE.md">Architecture</a>
 </p>
 
 > The interface illustration above is a conceptual preview, not a live screenshot. The current product interface is available at [imos-ai.vercel.app](https://imos-ai.vercel.app).
