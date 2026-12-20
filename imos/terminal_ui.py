@@ -52,7 +52,7 @@ def _pixel_word(word: str) -> list[Text]:
                 line.append("▓", style="#71351f")
             else:
                 line.append(" ")
-        rendered.append(line.rstrip())
+        rendered.append(line)
     return rendered
 
 
