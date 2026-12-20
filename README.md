@@ -61,11 +61,19 @@ Availability depends on the operating system, model/provider, installed dependen
 
 ### Install on Windows
 
-Open PowerShell and run this single line:
+**PowerShell** — run this single line:
 
 ```powershell
 irm https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 | iex
 ```
+
+**Command Prompt (CMD)** — run this single line:
+
+```cmd
+curl.exe -fL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.bat -o "%TEMP%\\imos-install.bat" && call "%TEMP%\\imos-install.bat"
+```
+
+The CMD command downloads the official batch entry point and runs the same maintained Windows installer. Both methods install the same IMOS CLI.
 
 ### Install on macOS or Linux
 
