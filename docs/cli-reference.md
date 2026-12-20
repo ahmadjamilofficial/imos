@@ -18,10 +18,10 @@ It documents the CLI shipped in `imos/cli.py`. Optional integrations still requi
 
 ### Windows PowerShell
 
+Run this single line in PowerShell:
+
 ```powershell
-$installer = Join-Path $env:TEMP "imos-install.ps1"
-Invoke-WebRequest "https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1" -OutFile $installer
-powershell -NoProfile -ExecutionPolicy Bypass -File $installer
+irm https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 | iex
 ```
 
 ### macOS / Linux
