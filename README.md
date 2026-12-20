@@ -53,8 +53,9 @@ Availability depends on the operating system, model/provider, installed dependen
 
 Prefer delegating setup? Paste the prompt below into your coding agent (for example, an agent with terminal access). It instructs the agent to detect your OS, use the official installer, configure IMOS safely, and verify the result.
 
-<details>
-<summary><strong>Copy the IMOS installation and setup prompt</strong></summary>
+### Feed this to any AI coding agent
+
+Copy the prompt below into an AI coding agent with terminal access.
 
 ```text
 You are my coding agent. Install and prepare IMOS on this machine so I can use it from the terminal.
@@ -66,7 +67,7 @@ Work independently through the setup, first identifying the operating system, sh
 
 1. Inspect the official installation instructions and the platform installer before executing it. Explain any unexpected permissions or system changes and ask me before using administrator privileges, changing system-wide settings, or removing/replacing an existing installation.
 2. Install using the supported method for this machine:
-   - Windows PowerShell: irm https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 | iex
+   - Windows PowerShell: `$p = Join-Path $env:TEMP 'imos-install.ps1'; Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 -OutFile $p; & $p; Remove-Item $p`
    - Windows Command Prompt (CMD): curl.exe -fL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.bat -o "%TEMP%\\imos-install.bat" && call "%TEMP%\\imos-install.bat"
    - macOS/Linux: curl -fsSL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.sh -o imos-install.sh && bash imos-install.sh
    If the current environment is non-interactive, use documented non-interactive options where available and do not start an interactive wizard that will hang.
@@ -79,8 +80,6 @@ Work independently through the setup, first identifying the operating system, sh
 
 Do not claim success unless the relevant commands actually completed successfully. If a step fails, show the real error and the log location, explain what remains, and do not hide or silently ignore the failure.
 ```
-
-</details>
 
 ## Quick start
 
@@ -97,7 +96,10 @@ Do not claim success unless the relevant commands actually completed successfull
 **PowerShell** — run this single line:
 
 ```powershell
-irm https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 | iex
+$p = Join-Path $env:TEMP 'imos-install.ps1'
+Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 -OutFile $p
+& $p
+Remove-Item $p
 ```
 
 **Command Prompt (CMD)** — run this single line:
