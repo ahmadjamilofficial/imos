@@ -6,7 +6,6 @@
 </p>
 
 <p align="center">
-  <a href="https://imos-ai.vercel.app">Website</a> ·
   <a href="https://imos-ai.vercel.app/docs">Documentation</a> ·
   <a href="docs/installation.md">Installation</a> ·
   <a href="docs/cli-reference.md">CLI reference</a> ·
