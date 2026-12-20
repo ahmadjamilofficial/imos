@@ -70,7 +70,7 @@ irm https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 |
 **Command Prompt (CMD)** — run this single line:
 
 ```cmd
-curl.exe -fL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.bat -o "%TEMP%\\imos-install.bat" && call "%TEMP%\\imos-install.bat"
+curl.exe -fL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.bat -o "%TEMP%\imos-install.bat" && call "%TEMP%\imos-install.bat"
 ```
 
 The CMD command downloads the official batch entry point and runs the same maintained Windows installer. Both methods install the same IMOS CLI.
