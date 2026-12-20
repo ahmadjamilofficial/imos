@@ -1,10 +1,6 @@
 # IMOS
 
 <p align="center">
-  <img src="assets/imos-interface-preview.svg" alt="IMOS interface preview" width="100%" />
-</p>
-
-<p align="center">
   <strong>The operating layer for AI work.</strong><br/>
   One persistent runtime for models, tools, code, browsers, and your local machine.
 </p>
@@ -16,8 +12,6 @@
   <a href="docs/cli-reference.md">CLI reference</a> ·
   <a href="ARCHITECTURE.md">Architecture</a>
 </p>
-
-> The interface illustration above is a conceptual preview, not a live screenshot. The current product interface is available at [imos-ai.vercel.app](https://imos-ai.vercel.app).
 
 IMOS (Intelligent Machine Operating System) is a persistent, model-directed desktop and development agent. It connects tool-calling models to local files, shell commands, process inspection, desktop controls, and a Playwright-managed browser through one approval-aware runtime.
 
