@@ -13,10 +13,10 @@ These commands fetch the maintained installer from the official repository; you 
 
 ### Windows PowerShell
 
+Run this single line in PowerShell:
+
 ```powershell
-$installer = Join-Path $env:TEMP "imos-install.ps1"
-Invoke-WebRequest "https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1" -OutFile $installer
-powershell -NoProfile -ExecutionPolicy Bypass -File $installer
+irm https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 | iex
 ```
 
 ### macOS / Linux
