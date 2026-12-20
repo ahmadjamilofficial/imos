@@ -25,7 +25,7 @@ if (-not ("IMOSInstallerLoader" -as [type])) {
         'private static volatile bool running; private static Thread worker;'
         'public static void Start(string label) {'
         'running = true; worker = new Thread(() => {'
-        'string[] frames = new string[] { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }; int i = 0;'
+        'string[] frames = new string[] { ".", "o", "O", "o", ".", "o", "O", "o", ".", "o" }; int i = 0;'
         'var watch = System.Diagnostics.Stopwatch.StartNew();'
         'while (running) { int color = 15;'
         'Console.Write("\r" + (char)27 + "[38;5;" + color + "m  " + frames[i % 10] + (char)27 + "[0m  " + label + "  " + watch.Elapsed.ToString(@"mm\:ss")); i++; Thread.Sleep(90); }'
@@ -52,28 +52,28 @@ function Write-PixelLogo {
         foreach ($character in "IMOS".ToCharArray()) {
             $bits += $glyphs[[string]$character][$row] + "0"
         }
-        $pixels = $bits.TrimEnd("0").Replace("1", "█").Replace("0", " ")
-        [Console]::WriteLine("$Orange  $pixels$Reset")
+        $pixels = $bits.TrimEnd("0").Replace("1", "#").Replace("0", " ")
+        [Console]::WriteLine(("{0}  {1}{2}" -f $Orange, $pixels, $Reset))
     }
 }
 function Step([string]$Name, [scriptblock]$Action) {
     $started = [Diagnostics.Stopwatch]::StartNew()
     if ($Name -match "wizard") {
-        Say "  ◌  $Name" $Orange
+        Say "  *  $Name" $Orange
         & $Action
     } else {
         [IMOSInstallerLoader]::Start($Name)
         try {
             & $Action *>> $script:InstallLog
         } catch {
-            [Console]::WriteLine("$Orange✕$Reset  $Name")
+            [Console]::WriteLine(("{0}[FAIL]{1}  {2}" -f $Orange, $Reset, $Name))
             throw
         } finally {
             [IMOSInstallerLoader]::Stop()
         }
     }
     $started.Stop()
-    [Console]::WriteLine("$Orange✓$Reset  $Name  $Muted($([math]::Round($started.Elapsed.TotalSeconds, 1))s)$Reset")
+    [Console]::WriteLine(("{0}[OK]{1}  {2}  {3}({4}s){1}" -f $Orange, $Reset, $Name, $Muted, [math]::Round($started.Elapsed.TotalSeconds, 1)))
 }
 function Find-Python {
     # Prefer the interpreter selected on PATH (including actions/setup-python),
@@ -95,10 +95,10 @@ function Test-Checkout([string]$Path) {
 }
 try {
     Write-Host ""
-    Say "╭─  WELCOME TO IMOS  ─╮" $Muted
+    Say "+-  WELCOME TO IMOS  -+" $Muted
     Write-PixelLogo
     Say "  A focused, staged installation" $Muted
-    Say "────────────────────────────────────────────────────────────"
+    Say "------------------------------------------------------------"
     if ($ValidateOnly) {
         $pythonCommand = Find-Python
         Say "PowerShell engine parsed; Python launcher found: $($pythonCommand -join ' ')" $Orange
