@@ -1,4 +1,6 @@
-# IMOS
+<h align="center">
+  IMOS
+</h>
 
 <p align="center">
   <strong>The operating layer for AI work.</strong><br/>
