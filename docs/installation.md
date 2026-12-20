@@ -19,6 +19,16 @@ Run this single line in PowerShell:
 irm https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 | iex
 ```
 
+### Windows Command Prompt (CMD)
+
+Run this single line in CMD:
+
+```cmd
+curl.exe -fL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.bat -o "%TEMP%\\imos-install.bat" && call "%TEMP%\\imos-install.bat"
+```
+
+This downloads and invokes the official batch entry point, which runs the same PowerShell installation engine. curl.exe is included with supported modern Windows versions.
+
 ### macOS / Linux
 
 ```bash
