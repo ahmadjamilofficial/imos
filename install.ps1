@@ -15,6 +15,7 @@ $Orange = "$Esc[38;5;208m"
 $White = "$Esc[38;5;15m"
 $Muted = "$Esc[38;5;245m"
 $Reset = "$Esc[0m"
+$script:InstallLog = Join-Path $env:TEMP "imos-install.log"
 if (-not ("IMOSInstallerLoader" -as [type])) {
     $loaderSource = @(
         'using System;'
@@ -26,7 +27,7 @@ if (-not ("IMOSInstallerLoader" -as [type])) {
         'string[] frames = new string[] { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }; int i = 0;'
         'var watch = System.Diagnostics.Stopwatch.StartNew();'
         'while (running) { int color = 15;'
-        'Console.Write("\\r" + (char)27 + "[38;5;" + color + "m  " + frames[i % 10] + (char)27 + "[0m  " + label + "  " + watch.Elapsed.ToString(@"mm\\:ss")); i++; Thread.Sleep(90); }'
+        'Console.Write("\r" + (char)27 + "[38;5;" + color + "m  " + frames[i % 10] + (char)27 + "[0m  " + label + "  " + watch.Elapsed.ToString(@"mm\:ss")); i++; Thread.Sleep(90); }'
         'Console.Write("\\r" + (char)27 + "[K"); }); worker.IsBackground = true; worker.Start(); }'
         'public static void Stop() { running = false; if (worker != null) worker.Join(); }'
         '}'
@@ -44,7 +45,14 @@ function Step([string]$Name, [scriptblock]$Action) {
         & $Action
     } else {
         [IMOSInstallerLoader]::Start($Name)
-        try { & $Action *> $null } finally { [IMOSInstallerLoader]::Stop() }
+        try {
+            & $Action *> $script:InstallLog
+        } catch {
+            [Console]::WriteLine("$Orange✕$Reset  $Name")
+            throw
+        } finally {
+            [IMOSInstallerLoader]::Stop()
+        }
     }
     $started.Stop()
     [Console]::WriteLine("$Orange✓$Reset  $Name  $Muted($([math]::Round($started.Elapsed.TotalSeconds, 1))s)$Reset")
@@ -76,7 +84,8 @@ try {
     if ($ValidateOnly) {
         $pythonCommand = Find-Python
         Say "PowerShell engine parsed; Python launcher found: $($pythonCommand -join ' ')" $Orange
-        exit 0
+        $global:LASTEXITCODE = 0
+        return
     }
 
     $pythonCommand = Find-Python
@@ -256,11 +265,17 @@ try {
     Write-Host "  Services          : /services"
     Write-Host "  Repository        : $RepoUrl"
     Say "Open a new terminal window before running imos." $Muted
-    exit 0
+    $global:LASTEXITCODE = 0
 }
 catch {
     Write-Host ""
     Say ("[ERROR] " + $_.Exception.Message) $Orange
     Say "Installation stopped. No success message was emitted." $Orange
-    exit 1
+    if (Test-Path $script:InstallLog) {
+        Say "Last installer output:" $Muted
+        Get-Content -LiteralPath $script:InstallLog -Tail 18 | ForEach-Object { Write-Host "  $_" }
+    }
+    Say "Diagnostic log: $script:InstallLog" $Muted
+    $global:LASTEXITCODE = 1
+    return
 }
