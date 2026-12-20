@@ -1,21 +1,70 @@
 # IMOS
 
-**Intelligent Machine Operating System** — a persistent, model-directed desktop and development agent. IMOS connects a tool-calling model to local files, shell commands, process inspection, desktop controls, and a Playwright-managed browser through one approval-aware runtime.
+<p align="center">
+  <img src="assets/imos-interface-preview.svg" alt="IMOS interface preview" width="100%" />
+</p>
 
-The model chooses its next action from the user's goal and the results of previous actions. Not every model or provider supports tool calling; use a supported tool-calling model adapter for the full agent loop.
+<p align="center">
+  <strong>The operating layer for AI work.</strong><br/>
+  One persistent runtime for models, tools, code, browsers, and your local machine.
+</p>
 
-## Requirements
+<p align="center">
+  <a href="https://imos-ai.vercel.app">Website</a> ·
+  <a href="https://imos-ai.vercel.app/docs">Documentation</a> ·
+  <a href="docs/installation.md">Installation</a> ·
+  <a href="docs/cli-reference.md">CLI reference</a> ·
+  <a href="docs/architecture.md">Architecture</a>
+</p>
 
-- Python 3.11
-- Windows, macOS, or Linux (desktop-control features depend on the OS and active display session)
-- An API key for a supported tool-calling model provider, or a compatible local model server
-- Chromium for browser automation
+> The interface illustration above is a conceptual preview, not a live screenshot. The current product interface is available at [imos-ai.vercel.app](https://imos-ai.vercel.app).
 
-## Install
+IMOS (Intelligent Machine Operating System) is a persistent, model-directed desktop and development agent. It connects tool-calling models to local files, shell commands, process inspection, desktop controls, and a Playwright-managed browser through one approval-aware runtime.
 
-Use the maintained platform installer for normal use:
+Instead of treating AI as another isolated chat window, IMOS gives an agent a shared execution environment: it can inspect the current workspace, choose tools based on the task, observe real results, adapt its next action, and return a coherent outcome. Consequential operations remain subject to explicit user approval.
 
-### Windows PowerShell
+## Why IMOS
+
+AI work is fragmented across chat interfaces, editors, terminals, browsers, and automation tools. IMOS brings those capabilities into a persistent workflow with a common session and runtime.
+
+- **One agent loop:** the model selects the next action from the goal and the results of previous tool calls.
+- **Local-first execution:** work with files, processes, shell commands, and desktop capabilities on the machine where IMOS runs.
+- **Browser automation:** use Playwright-managed Chromium or attach to an explicitly configured local Chromium debugging endpoint.
+- **Model choice:** configure supported hosted providers and compatible local model servers.
+- **Extensible tools:** connect MCP servers, local skills, and supported adapters.
+- **Persistent context:** keep sessions, task records, memory, and context capsules available across work.
+- **Visible control:** inspect task state and runtime status through the CLI and dashboard.
+- **Approval boundaries:** the model cannot approve its own consequential actions.
+
+## Capabilities
+
+| Area | What IMOS provides |
+|---|---|
+| Agent runtime | Multi-turn tool-calling loop, tool-result feedback, task state, cancellation and eligible task recovery |
+| Models | OpenAI, Anthropic, Groq, and supported OpenAI-compatible endpoints including DeepSeek, OpenRouter, Mistral, xAI, LM Studio, Ollama and vLLM |
+| Local machine | File operations, shell execution, process inspection and launch, system information, and supported desktop input/screenshot operations |
+| Browser | Playwright Chromium, navigation, page inspection, clicks, form filling, screenshots, downloads and uploads |
+| MCP | Stdio and Streamable HTTP MCP server configuration and tool discovery |
+| External agents | Register and delegate to separately installed agent CLIs |
+| Skills | Install, inspect, trust, update, untrust and remove local Python skill handlers |
+| Context | Sessions, conversation history, saved memory, context import/export and handoff |
+| Operations | Runtime status, task inspection, audit information, startup automation and optional voice wake service |
+
+Availability depends on the operating system, model/provider, installed dependencies, permissions, and configured credentials. A listed integration is not automatically connected or enabled.
+
+## Quick start
+
+### Requirements
+
+- Python 3.11 recommended.
+- Windows, macOS, or Linux.
+- Network access for installation and hosted model providers.
+- An API key for a supported tool-calling model provider, or a compatible local model server.
+- Playwright Chromium for managed browser automation. IMOS can install it during setup.
+
+### Install on Windows
+
+Open PowerShell:
 
 ```powershell
 $installer = Join-Path $env:TEMP "imos-install.ps1"
@@ -23,23 +72,269 @@ Invoke-WebRequest "https://raw.githubusercontent.com/ahmadjamilofficial/imos/mai
 powershell -NoProfile -ExecutionPolicy Bypass -File $installer
 ```
 
-### macOS / Linux
+### Install on macOS or Linux
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.sh -o imos-install.sh
 bash imos-install.sh
 ```
 
-### Install from source (developers)
+The maintained installers use the canonical repository under **ahmadjamilofficial/imos**. Windows installs under `%LOCALAPPDATA%\\IMOS` and creates a global `imos` launcher. macOS/Linux installs under `~/imos` and creates `~/.local/bin/imos`. On macOS/Linux, ensure `~/.local/bin` is on your PATH and open a new terminal after installation.
 
-### Install from source (developers)
+See the complete [installation guide](docs/installation.md) for source installation, verification, and platform notes.
+
+### First run
+
+Start the setup wizard:
+
+```bash
+imos init
+```
+
+Add and test a model connection (the CLI can prompt for the API key without echoing it):
+
+```bash
+imos model add primary --provider openai --model gpt-4o --default
+imos model test primary
+imos model list
+```
+
+Start an interactive session:
+
+```bash
+imos
+```
+
+Or run a single task:
+
+```bash
+imos run "Inspect this project and summarize its architecture without changing files."
+```
+
+Check the installation:
+
+```bash
+imos --help
+imos self-test
+imos status
+```
+
+## Model configuration
+
+Add a provider profile using the provider preset and model identifier:
+
+```bash
+imos model add primary --provider openai --model gpt-4o --default
+imos model add claude-main --provider anthropic --model claude-3-7-sonnet-latest
+imos model add local-qwen --provider ollama --model qwen2.5 --base-url http://localhost:11434/v1
+```
+
+Other documented presets include Groq, OpenRouter, DeepSeek, Gemini-compatible, LM Studio, vLLM and custom OpenAI-compatible endpoints. Provider availability and model identifiers can change; use the model/provider documentation for the current configuration details.
+
+Manage profiles:
+
+```bash
+imos model list
+imos model test primary
+imos model use primary
+imos model remove local-qwen
+```
+
+For headless setups, use an environment variable as the credential source:
+
+```bash
+imos model add hosted-model --provider openai --model gpt-4o --api-key-env OPENAI_API_KEY
+```
+
+Prefer hidden interactive credential prompts or environment-variable references. Avoid putting secret values directly in command arguments, source files, or committed configuration.
+
+## Everyday workflows
+
+### Interactive work and sessions
+
+```bash
+imos
+imos chat --session product-work
+imos run "Review the API and identify likely reliability issues" --session api-review
+imos sessions list
+imos sessions history api-review
+```
+
+### Tasks and recovery
+
+```bash
+imos tasks list
+imos tasks show TASK_ID
+imos tasks cancel TASK_ID
+imos tasks resume TASK_ID
+```
+
+Cancellation is cooperative and occurs at a safe checkpoint. Before resuming a task that interacted with an external service, inspect the original task and the external system; a resumed task is not a guarantee that an external side effect can safely be repeated.
+
+### Adapters and connectors
+
+Inspect available capabilities:
+
+```bash
+imos adapters list
+imos tools
+imos status
+imos connect
+```
+
+Configure a catalogued service connector:
+
+```bash
+imos connect --add PROVIDER_ID
+```
+
+The provider ID must match the connector catalog. Configure the requested credentials and prerequisites, then test the integration. Catalog visibility alone does not mean a service is connected.
+
+### MCP servers and IDE integration
+
+Install supported editor MCP configuration files:
+
+```bash
+imos mcp install
+```
+
+Add a local stdio server:
+
+```bash
+imos mcp add filesystem \
+  --transport stdio \
+  --command npx \
+  --arg -y \
+  --arg @modelcontextprotocol/server-filesystem \
+  --arg ./workspace
+```
+
+Add a Streamable HTTP server:
+
+```bash
+imos mcp add my-server --transport http --url https://example.com/mcp
+imos mcp list
+imos mcp test my-server
+imos mcp tools
+```
+
+MCP servers and their tools should be reviewed before being trusted. By default, tools are subject to approval; the explicit `--trusted` option changes that trust boundary and should only be used for servers you control or have reviewed.
+
+### Browser automation
+
+IMOS can launch its own Playwright-managed Chromium instance. For an explicitly started local Chromium instance with remote debugging enabled, attach to its loopback CDP endpoint:
+
+```bash
+imos browser attach --cdp-url http://127.0.0.1:9222
+imos browser tabs
+imos browser detach
+```
+
+Treat a CDP endpoint as privileged access to the browser session. Do not expose it to a network or an untrusted process.
+
+### External agents
+
+External agent CLIs must be installed separately:
+
+```bash
+imos agents add claude-agent --command claude --workspace .
+imos agents list
+imos agents test claude-agent
+```
+
+IMOS can delegate to a configured executable; registering an agent does not install that external tool or grant it an account.
+
+### Skills and context
+
+```bash
+imos skill list
+imos skill install ./path/to/skill-directory
+imos skill trust SKILL_NAME
+
+imos context export --session project-alpha --out ./project-alpha.imos
+imos context import ./project-alpha.imos
+```
+
+Inspect a skill's code and dependencies before trusting it. A trusted local skill runs with the privileges of the IMOS process; it is not automatically sandboxed.
+
+## CLI command map
+
+| Command group | Purpose |
+|---|---|
+| `imos init` | First-run setup |
+| `imos run`, `imos chat`, `imos shell` | Execute tasks and interact with sessions |
+| `imos model` | Add, list, test, select and remove model profiles |
+| `imos adapters` | Inspect and manage adapter configuration |
+| `imos connect` | Browse and configure service connectors |
+| `imos tasks` | List, inspect, cancel and resume task records |
+| `imos sessions` | List and inspect sessions and history |
+| `imos memory` | Inspect and manage saved memory |
+| `imos context` | Import, export and hand off context |
+| `imos agents` | Configure external agent CLIs |
+| `imos mcp` | Configure MCP servers and inspect tools |
+| `imos browser` | Attach to and inspect a local Chromium session |
+| `imos skill` | Manage local skills |
+| `imos automation startup` | Manage user-level startup entries |
+| `imos wake` | Manage the optional voice wake service |
+| `imos status`, `imos self-test` | Runtime status and diagnostics |
+| `imos uninstall` | Remove the installed package and launch helpers |
+
+For all options and subcommands, see the [complete CLI reference](docs/cli-reference.md). Every command also supports contextual help, for example `imos model add --help`.
+
+## Architecture
+
+At runtime, a user goal enters the IMOS orchestrator. A supported tool-calling model selects an action, IMOS executes it through an available adapter, and the real tool result is returned to the model for the next decision. This continues until the model completes the task or the runtime reaches its configured turn boundary.
+
+The current agent loop includes local operating-system capabilities, browser tools, an explicit allowlist of connected version-control and messaging operations, and tools discovered through configured MCP servers. Not every provider supports the same tool-calling path, and not every installed adapter is exposed to the agent.
+
+The model cannot approve its own consequential operations. Depending on the tool and context, sensitive actions require a separate confirmation or trusted approval context.
+
+## Repository layout
+
+```text
+imos/
+├── imos/                 # CLI, orchestration and runtime
+├── agents/               # Agent loop and delegation
+├── browser/              # Browser integration
+├── config/               # Configuration and provider presets
+├── core/                 # Core runtime components
+├── dashboard/            # Dashboard/runtime interface
+├── gateway_runtime/      # Gateway and session runtime
+├── memory/               # Context and memory components
+├── skills/               # Built-in skills
+├── static/               # Dashboard assets
+├── tests/                # Automated tests
+├── tools/                # Tool and adapter implementations
+├── docs/                 # User and developer documentation
+├── install.sh            # macOS/Linux installer
+├── install.ps1           # Windows PowerShell installer
+├── pyproject.toml        # Python packaging configuration
+└── requirements.txt      # Runtime dependencies
+```
+
+## Development
+
+Clone the canonical repository and install in editable mode:
 
 ```bash
 git clone https://github.com/ahmadjamilofficial/imos.git
 cd imos
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS / Linux: source .venv/bin/activate
+```
+
+Activate the environment:
+
+```bash
+# Windows PowerShell
+.venv\\Scripts\\Activate.ps1
+
+# macOS / Linux
+source .venv/bin/activate
+```
+
+Install dependencies and the package:
+
+```bash
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python -m pip install -e .
@@ -47,61 +342,60 @@ python -m playwright install chromium
 imos init
 ```
 
-See [the installation guide](docs/installation.md) for platform-specific options and verification.
-## First run
-
-Run the setup wizard:
+Run local checks:
 
 ```bash
-imos init
+python -m compileall -q imos gateway_runtime core
+python -m imos.cli --help
+python -m pytest -q
+python -m pip wheel . --no-deps --wheel-dir dist
 ```
 
-Add a model connection (the CLI prompts for cloud API keys using hidden input):
+See [development](docs/development.md) for the engineering workflow and CI notes.
 
-```bash
-imos model add primary --provider openai --model gpt-4o --default
-imos model test primary
-```
+## Security and trust
 
-You can also use supported Anthropic, Groq, OpenRouter, DeepSeek, Gemini-compatible, Ollama, LM Studio, vLLM and custom OpenAI-compatible endpoints.
+IMOS can access powerful local and connected capabilities. Treat the runtime as a privileged developer tool.
 
-Start an interactive session or execute a one-shot task:
+- Review the target and effect of every consequential approval.
+- Do not trust unknown MCP servers, external agent executables, or skills.
+- Do not expose local Chromium CDP endpoints.
+- Keep API keys, browser profiles, session state, and local runtime data out of Git.
+- Prefer OS credential storage or environment-variable references for secrets.
+- Rotate credentials if they may have been exposed.
+- Remember that local desktop capabilities depend on OS permissions and an interactive display session.
 
-```bash
-imos
-imos run "Inspect this project and summarize its architecture" --session my-project
-imos chat --session my-project
-```
+Read the [security guide](docs/security.md) and [gateway security guide](docs/gateway-security.md) before exposing network-facing services.
 
-## User documentation
+## Documentation
 
-**[Complete IMOS CLI user guide](docs/cli-reference.md)** — installation, every command group, model setup, chat and task execution, sessions, connectors, external agents, MCP, browser attachment, skills, memory, context import/export/handoff, startup automation, wake service, dashboard, diagnostics, troubleshooting and uninstall.
+| Guide | Coverage |
+|---|---|
+| [Installation](docs/installation.md) | Platform installers, source setup, first model, verification |
+| [CLI reference](docs/cli-reference.md) | Full command groups, options, workflows and removal |
+| [Configuration](docs/configuration.md) | Settings, paths, profiles and environment variables |
+| [Agentic runtime](docs/agentic-runtime.md) | Agent loop, tools, approvals, execution and recovery |
+| [Architecture](ARCHITECTURE.md) | Runtime architecture and component boundaries |
+| [API providers](docs/api-providers.md) | Hosted and local model providers |
+| [Browser integration](docs/browser-integration.md) | Managed Chromium and local CDP attachment |
+| [MCP integration](docs/mcp-integration.md) | MCP transports, setup and trust |
+| [Skills](docs/skills.md) | Skill lifecycle and security |
+| [Memory architecture](docs/memory-architecture.md) | Session context and memory |
+| [Native integrations](docs/native-integrations.md) | Built-in integrations and adapters |
+| [Media](docs/media.md) | Media capabilities and setup |
+| [Voice](docs/voice.md) | Voice configuration and troubleshooting |
+| [Startup automation](docs/startup-automation.md) | User-level startup integration |
+| [Gateway security](docs/gateway-security.md) | Authentication, paired nodes and request limits |
+| [Troubleshooting](docs/troubleshooting.md) | Common setup and runtime issues |
+| [Development](docs/development.md) | Tests, packaging and contribution workflow |
 
-## Additional technical documentation
+## Project status
 
-- [Agentic runtime](docs/agentic-runtime.md) — execution model, approvals, task journal, cancellation and recovery.
-- [Model providers](docs/api-providers.md) — cloud and local model setup.
-- [Configuration](docs/configuration.md) — local state, settings and credential locations.
-- [MCP integration](docs/mcp-integration.md) — stdio and Streamable HTTP servers, tool discovery and permissions.
-- [Browser integration](docs/browser-integration.md) — managed browser and local Chromium CDP attachment.
-- [External agent development](docs/agent-development.md) — adapter and delegation architecture.
-- [Memory architecture](docs/memory-architecture.md) — session context and saved memories.
-- [Skills](docs/skills.md) — installing and reviewing local skills.
-- [Security](docs/security.md) — credentials, approvals and untrusted integrations.
-- [Gateway security](docs/gateway-security.md) — session authentication, paired-node tokens and request limits.
-- [Dynamic voice](docs/voice.md) — ElevenLabs dashboard voice configuration and troubleshooting.
-- [Troubleshooting](docs/troubleshooting.md) — model, MCP, browser and desktop diagnostics.
-- [Development](docs/development.md) — tests, packaging and engineering workflow.
-- [Architecture notes](IMOS_README.md).
+IMOS is an actively developed software project. Features and integrations evolve; consult the guides and the source code for the behavior available in the current revision. This repository does not claim production certification, guaranteed compatibility with every provider, or support for integrations that have not been configured and tested.
 
-## Browser and desktop behavior
+---
 
-The managed browser uses its own Playwright-controlled Chromium instance and runs headless by default. Existing browser-profile attachment is a separate, opt-in local Chromium CDP integration; see the [browser guide](docs/browser-integration.md).
-
-Desktop input and screenshots require an interactive local desktop session and the relevant OS permissions. CI can test adapter and orchestration code, but cannot certify interaction with your physical desktop.
-
-## Safety and permissions
-
-The model cannot approve its own consequential actions. IMOS can request separate user approval for sensitive operations such as deleting or overwriting files, reading credential-like files, submitting browser forms, uploads and consequential desktop input. Review each requested capability and target before approving it.
-
-Do not commit API keys, browser state, session data or local runtime files. Use the hidden credential prompts or environment-variable references. Rotate any credential that may have been exposed.
+<p align="center">
+  <strong>IMOS</strong><br/>
+  <sub>One runtime. Many tools. Human-controlled execution.</sub>
+</p>
