@@ -68,12 +68,10 @@ Availability depends on the operating system, model/provider, installed dependen
 
 ### Install on Windows
 
-Open PowerShell:
+Open PowerShell and run this single line:
 
 ```powershell
-$installer = Join-Path $env:TEMP "imos-install.ps1"
-Invoke-WebRequest "https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1" -OutFile $installer
-powershell -NoProfile -ExecutionPolicy Bypass -File $installer
+irm https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 | iex
 ```
 
 ### Install on macOS or Linux
