@@ -12,8 +12,7 @@ $ArchiveUrl = "https://github.com/ahmadjamilofficial/imos/archive/refs/heads/mai
 $BinDir = Join-Path $env:LOCALAPPDATA "IMOS-bin"
 $Esc = [char]27
 $Orange = "$Esc[38;5;208m"
-$Orange = "$Esc[38;5;208m"
-$Orange = "$Esc[38;5;208m"
+$White = "$Esc[38;5;15m"
 $Muted = "$Esc[38;5;245m"
 $Reset = "$Esc[0m"
 if (-not ("IMOSInstallerLoader" -as [type])) {
@@ -48,7 +47,7 @@ function Step([string]$Name, [scriptblock]$Action) {
         try { & $Action *> $null } finally { [IMOSInstallerLoader]::Stop() }
     }
     $started.Stop()
-    [Console]::WriteLine("$Green✓$Reset  $Name  $Muted($([math]::Round($started.Elapsed.TotalSeconds, 1))s)$Reset")
+    [Console]::WriteLine("$Orange✓$Reset  $Name  $Muted($([math]::Round($started.Elapsed.TotalSeconds, 1))s)$Reset")
 }
 function Find-Python {
     # Prefer the interpreter selected on PATH (including actions/setup-python),
@@ -76,7 +75,7 @@ try {
     Say "────────────────────────────────────────────────────────────"
     if ($ValidateOnly) {
         $pythonCommand = Find-Python
-        Say "PowerShell engine parsed; Python launcher found: $($pythonCommand -join ' ')" $Green
+        Say "PowerShell engine parsed; Python launcher found: $($pythonCommand -join ' ')" $Orange
         exit 0
     }
 
@@ -144,7 +143,7 @@ try {
         }
     }
     if (-not (Test-Checkout $InstallDir)) { throw "Repository validation failed: required IMOS files are missing." }
-    Say "Source ready: $InstallDir" $Green
+    Say "Source ready: $InstallDir" $Orange
 
     $venvPython = Join-Path $InstallDir "venv\Scripts\python.exe"
     if (-not (Test-Path $venvPython)) {
@@ -153,7 +152,7 @@ try {
             else { & python -m venv (Join-Path $InstallDir "venv") }
             if ($LASTEXITCODE -ne 0) { throw "Virtual environment creation failed." }
         }
-    } else { Say "Reusing existing virtual environment" $Green }
+    } else { Say "Reusing existing virtual environment" $Orange }
 
     Step "Upgrading pip" {
         & $venvPython -m pip install --upgrade pip
@@ -194,18 +193,18 @@ try {
     $launcherContent = "@echo off" + [Environment]::NewLine + '"' + $venvPython + '" -m imos.cli %*' + [Environment]::NewLine
     [System.IO.File]::WriteAllText($launcher, $launcherContent, [System.Text.Encoding]::ASCII)
     if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw "Failed to create the IMOS launcher at $launcher." }
-    Say "Created launcher: $launcher" $Green
+    Say "Created launcher: $launcher" $Orange
 
     $clearLauncher = Join-Path $BinDir "clear.cmd"
     $clearContent = "@echo off" + [Environment]::NewLine + "cls" + [Environment]::NewLine
     [System.IO.File]::WriteAllText($clearLauncher, $clearContent, [System.Text.Encoding]::ASCII)
     if (-not (Test-Path -LiteralPath $clearLauncher -PathType Leaf)) { throw "Failed to create the CMD clear alias at $clearLauncher." }
-    Say "Created CMD clear alias: $clearLauncher" $Green
+    Say "Created CMD clear alias: $clearLauncher" $Orange
 
     $oldPath = [Environment]::GetEnvironmentVariable("Path", "User")
     $entries = @($oldPath -split ";" | Where-Object { $_ -and $_.TrimEnd("\") -ine $BinDir.TrimEnd("\") })
     [Environment]::SetEnvironmentVariable("Path", (($entries + $BinDir) -join ";"), "User")
-    Say "Registered launcher directory in user PATH" $Green
+    Say "Registered launcher directory in user PATH" $Orange
 
     Step "Checking CLI entry point" {
         & $venvPython -m imos.cli --help
@@ -249,7 +248,7 @@ try {
 
     Write-Host ""
     Say "============================================================"
-    Say "  IMOS INSTALLATION COMPLETED" $Green
+    Say "  IMOS INSTALLATION COMPLETED" $Orange
     Say "============================================================"
     Write-Host "  Install directory : $InstallDir"
     Write-Host "  Start IMOS        : imos"
@@ -261,7 +260,7 @@ try {
 }
 catch {
     Write-Host ""
-    Say ("[ERROR] " + $_.Exception.Message) $Red
-    Say "Installation stopped. No success message was emitted." $Red
+    Say ("[ERROR] " + $_.Exception.Message) $Orange
+    Say "Installation stopped. No success message was emitted." $Orange
     exit 1
 }
