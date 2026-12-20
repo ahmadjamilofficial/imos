@@ -68,7 +68,7 @@ Work independently through the setup, first identifying the operating system, sh
 1. Inspect the official installation instructions and the platform installer before executing it. Explain any unexpected permissions or system changes and ask me before using administrator privileges, changing system-wide settings, or removing/replacing an existing installation.
 2. Install using the supported method for this machine:
    - Windows PowerShell: $p = Join-Path $env:TEMP 'imos-install.ps1'; Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.ps1 -OutFile $p; & $p; Remove-Item $p
-   - Windows Command Prompt (CMD): curl.exe -fL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.bat -o "%TEMP%\\imos-install.bat" && call "%TEMP%\\imos-install.bat"
+   - Windows Command Prompt (CMD): curl.exe -fL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.bat -o "%TEMP%\imos-install.bat" && call "%TEMP%\imos-install.bat"
    - macOS/Linux: curl -fsSL https://raw.githubusercontent.com/ahmadjamilofficial/imos/main/install.sh -o imos-install.sh && bash imos-install.sh
    If the current environment is non-interactive, use documented non-interactive options where available and do not start an interactive wizard that will hang.
 3. Check that the required Python runtime is available (Python 3.10+), install the project dependencies, install the IMOS CLI, and install the Playwright Chromium runtime as documented by the installer. Do not install unrelated packages.
