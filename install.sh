@@ -5,7 +5,7 @@ REPO_URL="https://github.com/ahmadjamilofficial/imos.git"
 INSTALL_DIR="${IMOS_INSTALL_DIR:-$HOME/imos}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-O=
+O=$'\033[38;5;208m'; W=$'\033[1;37m'; G=$'\033[38;5;208m'; R=$'\033[38;5;208m'; D=$'\033[2m'; X=$'\033[0m'
 
 step() { printf "${O}[%s]${X} %s\n" "$1" "$2"; }
 ok() { printf "${G}      OK${X} %s\n" "${1:+- $1}"; }
@@ -32,14 +32,9 @@ progress() {
   printf '%s✓%s  %s\n' "$O" "$X" "$label"
 }
 echo ""
-echo -e "${O}  ========================================================${X}"
-echo -e "${W}    IMOS Installer${X}"
-echo -e "${D}    One command, one runtime, one setup flow${X}"
-echo -e "${D}    Guided install with loader and staged verification${X}"
-echo -e "${O}  ========================================================${X}"
+echo -e "${O}  IMOS${X}  ·  INSTALLER"
+echo -e "${D}  Guided installation · staged verification${X}"
 echo ""
-
-echo -e "${W}  IMOS  ·  INSTALLER${X}"
 echo -e "${D}  Guided installation · staged verification${X}"
 echo ""
 step "1/9" "Resolving repository source"
