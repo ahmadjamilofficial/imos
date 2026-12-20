@@ -38,6 +38,23 @@ if (-not ("IMOSInstallerLoader" -as [type])) {
 function Say([string]$Message, [string]$Color = $Orange) {
     [Console]::WriteLine("$Color$Message$Reset")
 }
+
+function Write-PixelLogo {
+    $glyphs = @{
+        I = @("11111","00100","00100","00100","00100","00100","11111")
+        M = @("10001","11011","10101","10101","10001","10001","10001")
+        O = @("01110","10001","10001","10001","10001","10001","01110")
+        S = @("01111","10000","10000","01110","00001","00001","11110")
+    }
+    for ($row = 0; $row -lt 7; $row++) {
+        $bits = ""
+        foreach ($character in "IMOS".ToCharArray()) {
+            $bits += $glyphs[[string]$character][$row] + "0"
+        }
+        $pixels = $bits.TrimEnd("0").Replace("1", "█").Replace("0", " ")
+        [Console]::WriteLine("$Orange  $pixels$Reset")
+    }
+}
 function Step([string]$Name, [scriptblock]$Action) {
     $started = [Diagnostics.Stopwatch]::StartNew()
     if ($Name -match "wizard") {
@@ -77,8 +94,8 @@ function Test-Checkout([string]$Path) {
 }
 try {
     Write-Host ""
-    Say "────────────────────────────────────────────────────────────"
-    Say "  IMOS  ·  INSTALLER"
+    Say "╭─  WELCOME TO IMOS  ─╮" $Muted
+    Write-PixelLogo
     Say "  A focused, staged installation" $Muted
     Say "────────────────────────────────────────────────────────────"
     if ($ValidateOnly) {
