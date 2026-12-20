@@ -26,7 +26,7 @@ if (-not ("IMOSInstallerLoader" -as [type])) {
         'running = true; worker = new Thread(() => {'
         'string[] frames = new string[] { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }; int i = 0;'
         'var watch = System.Diagnostics.Stopwatch.StartNew();'
-        'while (running) { int color = new int[] {208,209,210,211,215,220,190,156,114,80}[i % 10];'
+        'while (running) { int color = 208;'
         'Console.Write("\\r" + (char)27 + "[38;5;" + color + "m  " + frames[i % 10] + (char)27 + "[0m  " + label + "  " + watch.Elapsed.ToString(@"mm\\:ss")); i++; Thread.Sleep(90); }'
         'Console.Write("\\r" + (char)27 + "[K"); }); worker.IsBackground = true; worker.Start(); }'
         'public static void Stop() { running = false; if (worker != null) worker.Join(); }'
@@ -72,7 +72,7 @@ try {
     Write-Host ""
     Say "============================================================"
     Say "  IMOS INSTALLER"
-    Say "  Reliable Windows setup | orange terminal interface" $Muted
+    Say "  Reliable Windows setup | orange on deep black" $Muted
     Say "============================================================"
     if ($ValidateOnly) {
         $pythonCommand = Find-Python
