@@ -12,8 +12,8 @@ $ArchiveUrl = "https://github.com/ahmadjamilofficial/imos/archive/refs/heads/mai
 $BinDir = Join-Path $env:LOCALAPPDATA "IMOS-bin"
 $Esc = [char]27
 $Orange = "$Esc[38;5;208m"
-$Green = "$Esc[38;5;82m"
-$Red = "$Esc[38;5;196m"
+$Orange = "$Esc[38;5;208m"
+$Orange = "$Esc[38;5;208m"
 $Muted = "$Esc[38;5;245m"
 $Reset = "$Esc[0m"
 if (-not ("IMOSInstallerLoader" -as [type])) {
@@ -26,7 +26,7 @@ if (-not ("IMOSInstallerLoader" -as [type])) {
         'running = true; worker = new Thread(() => {'
         'string[] frames = new string[] { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }; int i = 0;'
         'var watch = System.Diagnostics.Stopwatch.StartNew();'
-        'while (running) { int color = 208;'
+        'while (running) { int color = 15;'
         'Console.Write("\\r" + (char)27 + "[38;5;" + color + "m  " + frames[i % 10] + (char)27 + "[0m  " + label + "  " + watch.Elapsed.ToString(@"mm\\:ss")); i++; Thread.Sleep(90); }'
         'Console.Write("\\r" + (char)27 + "[K"); }); worker.IsBackground = true; worker.Start(); }'
         'public static void Stop() { running = false; if (worker != null) worker.Join(); }'
@@ -70,10 +70,10 @@ function Test-Checkout([string]$Path) {
 }
 try {
     Write-Host ""
-    Say "============================================================"
-    Say "  IMOS INSTALLER"
-    Say "  Reliable Windows setup | orange on deep black" $Muted
-    Say "============================================================"
+    Say "────────────────────────────────────────────────────────────"
+    Say "  IMOS  ·  INSTALLER"
+    Say "  A focused, staged installation" $Muted
+    Say "────────────────────────────────────────────────────────────"
     if ($ValidateOnly) {
         $pythonCommand = Find-Python
         Say "PowerShell engine parsed; Python launcher found: $($pythonCommand -join ' ')" $Green
@@ -89,7 +89,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Unable to determine Python version." }
     $version = [version]($pythonVersion.Trim() + ".0")
     if ($version -lt [version]"3.10.0") { throw "Python 3.10 or newer is required; found $pythonVersion." }
-    Say "Python $pythonVersion detected" $Green
+    Say "Python $pythonVersion detected" $Orange
 
     $InstallDir = [Environment]::ExpandEnvironmentVariables($InstallDir)
     $parent = Split-Path -Parent $InstallDir
