@@ -26,15 +26,49 @@ def supports_color() -> bool:
     return console.is_terminal and not os.getenv("NO_COLOR")
 
 
+def _pixel_word(word: str) -> list[Text]:
+    """Render the IMOS wordmark as chunky terminal pixel art."""
+    glyphs = {
+        "I": ("11111", "00100", "00100", "00100", "00100", "00100", "11111"),
+        "M": ("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
+        "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+        "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
+    }
+    rows = ["" for _ in range(7)]
+    for index, character in enumerate(word.upper()):
+        pattern = glyphs[character]
+        for row, bits in enumerate(pattern):
+            rows[row] += bits + ("0" if index < len(word) - 1 else "")
+    height, width = 8, len(rows[0]) + 1
+    main = {(y, x) for y, line in enumerate(rows) for x, bit in enumerate(line) if bit == "1"}
+    shadow = {(y + 1, x + 1) for y, x in main}
+    rendered: list[Text] = []
+    for y in range(height):
+        line = Text()
+        for x in range(width):
+            if (y, x) in main:
+                line.append("█", style="bold #ff6a00")
+            elif (y, x) in shadow:
+                line.append("▓", style="#71351f")
+            else:
+                line.append(" ")
+        rendered.append(line.rstrip())
+    return rendered
+
+
 def banner(*, email: str = "", model: str = "", session_id: str = "", dashboard: str = "http://127.0.0.1:7070") -> None:
     from imos.brand import TAGLINE
 
     console.print()
-    console.print("[bold #ff6a00]IMOS[/bold #ff6a00] [imos.muted]· Intelligent Machine Operating System[/imos.muted]")
-    console.print(f"[imos.muted]{TAGLINE}[/imos.muted]")
+    console.print("[imos.muted]╭─  WELCOME TO IMOS  ─╮[/imos.muted]")
+    for line in _pixel_word("IMOS"):
+        console.print(line)
+    console.print()
+    console.print(f"[imos.white]{TAGLINE}[/imos.white]")
     metadata = [value for value in (email, model, f"session {session_id[:8]}" if session_id else "") if value]
     if metadata:
-        console.print("[imos.muted]  " + "  ·  ".join(metadata) + "[/imos.muted]")
+        console.print("[imos.muted]" + "  ·  ".join(metadata) + "[/imos.muted]")
+    console.print(f"[imos.muted]{dashboard}[/imos.muted]")
     console.print()
 
 
