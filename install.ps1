@@ -62,7 +62,8 @@ function Step([string]$Name, [scriptblock]$Action, [switch]$ShowOutput) {
         Say "  *  $Name" $Orange
         & $Action
     } else {
-        [IMOSInstallerLoader]::Start($Name)
+        if ($ShowOutput) { Say "  *  $Name" $Orange }
+        else { [IMOSInstallerLoader]::Start($Name) }
         try {
             if ($ShowOutput) {
                 & $Action 2>&1 | Tee-Object -FilePath $script:InstallLog -Append
@@ -73,7 +74,7 @@ function Step([string]$Name, [scriptblock]$Action, [switch]$ShowOutput) {
             [Console]::WriteLine(("{0}[FAIL]{1}  {2}" -f $Orange, $Reset, $Name))
             throw
         } finally {
-            [IMOSInstallerLoader]::Stop()
+            if (-not $ShowOutput) { [IMOSInstallerLoader]::Stop() }
         }
     }
     $started.Stop()
