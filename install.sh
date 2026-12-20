@@ -13,18 +13,14 @@ fail() { printf "${R}[!] %s${X}\n" "$1" >&2; exit 1; }
 spinner() {
   local pid="$1" label="$2" start="$SECONDS" i=0
   local frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
-  local colors='208 209 210 211 215 220 190 156 114 80'
-  local -a palette
-  read -r -a palette <<< "$colors"
   while kill -0 "$pid" >/dev/null 2>&1; do
-    local frame_index=$((i % 10))
-    local frame="${frames:frame_index:1}"
+    local frame="${frames:i%10:1}"
     local elapsed=$((SECONDS-start))
-    printf "\r\\033[38;5;%sm  %s\\033[0m  \\033[1;37m%s\\033[0m  \\033[90m%02ds\\033[0m" "${palette[frame_index]}" "$frame" "$label" "$elapsed"
+    printf '\r%s  %s%s  %s%s  %s%02ds%s' "$W" "$frame" "$X" "$O" "$label" "$D" "$elapsed" "$X"
     i=$((i+1))
     sleep 0.09
   done
-  printf "\r\\033[K"
+  printf '\r\\033[K'
 }
 progress() {
   local label="$1"
@@ -33,7 +29,7 @@ progress() {
   local pid=$!
   spinner "$pid" "$label"
   wait "$pid" || fail "$label failed"
-  printf "\\033[38;5;82m  ✓\\033[0m  %s\\n" "$label"
+  printf '%s  ✓  %s%s\\n' "$O" "$label" "$X"
 }
 echo ""
 echo -e "${O}  ========================================================${X}"
@@ -43,6 +39,9 @@ echo -e "${D}    Guided install with loader and staged verification${X}"
 echo -e "${O}  ========================================================${X}"
 echo ""
 
+echo -e "${W}  IMOS  ·  INSTALLER${X}"
+echo -e "${D}  Guided installation · staged verification${X}"
+echo ""
 step "1/9" "Resolving repository source"
 if [[ -f "$SCRIPT_DIR/setup.py" && -d "$SCRIPT_DIR/imos" ]]; then
   REPO_DIR="$SCRIPT_DIR"
@@ -155,7 +154,7 @@ fi
 
 echo ""
 echo -e "${O}  ========================================================${X}"
-echo -e "${G}    IMOS is installed${X}"
+echo -e "${W}    IMOS is installed${X}"
 echo -e "${O}  ========================================================${X}"
 echo ""
 echo -e "  Start IMOS:              ${W}imos${X}"
